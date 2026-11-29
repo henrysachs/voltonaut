@@ -10,6 +10,8 @@ export * from "./fixtureSchema.js";
 
 export * from "./ftms/adapter.js";
 
+export * from "./ftms/authority.js";
+
 export * from "./ftms/control.js";
 
 export * from "./ftms/controlCodec.js";
