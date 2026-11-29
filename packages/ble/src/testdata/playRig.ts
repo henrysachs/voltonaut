@@ -18,7 +18,7 @@ export const RIGHT_PRESSED = RIGHT_RELEASED.replace("30 01", "30 00");
 export const LEFT_PRESSED = RIGHT_PRESSED.replace("08 00", "08 01");
 export const LEFT_RELEASED = RIGHT_RELEASED.replace("08 00", "08 01");
 
-const PROFILE: GattProfile = {
+export const PLAY_PROFILE: GattProfile = {
   services: [
     {
       uuid: ZWIFT_PLAY_LEGACY_SERVICE,
@@ -47,6 +47,7 @@ export interface RigOptions {
   readonly beforeSubscribe?: () => Promise<void>;
   readonly beforeConnect?: () => Promise<void>;
   readonly write?: () => Promise<void>;
+  readonly read?: () => Promise<DataView>;
   readonly profile?: GattProfile;
 }
 
@@ -112,11 +113,13 @@ class PlayTestTransport implements BleTransport {
     this.selections.push(selection ?? "remembered");
     await this.options.beforeConnect?.();
 
-    return this.options.profile ?? PROFILE;
+    return this.options.profile ?? PLAY_PROFILE;
   }
 
-  read(): Promise<DataView> {
-    return Promise.reject(new Error("no reads expected"));
+  read(ref: Parameters<BleTransport["read"]>[0]): Promise<DataView> {
+    this.operations.push(`read:${ref.characteristicUuid}`);
+
+    return this.options.read?.() ?? Promise.reject(new Error("no reads expected"));
   }
 
   write(

@@ -7,6 +7,8 @@ export type PlayAdapterOptions = PlaySessionOptions;
 export interface PlayAdapter extends BleDeviceAdapter {
   readonly side: PlaySide;
   readonly description: () => string;
+  /** Firmware Revision String of the last connected controller; display only. */
+  readonly firmware: () => string | undefined;
 }
 
 export function createPlayAdapter(options: PlayAdapterOptions): PlayAdapter {
@@ -33,5 +35,6 @@ export function createPlayAdapter(options: PlayAdapterOptions): PlayAdapter {
     description: () =>
       session?.description() ??
       "Zwift Play oder Click v2. Seite noch unbekannt; eine Taste bestätigt die Seite.",
+    firmware: () => session?.firmware(),
   };
 }

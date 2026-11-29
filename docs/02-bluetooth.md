@@ -145,6 +145,13 @@ Ausgewertet aus beiden Mitschnitten vom 20.11.2026 ([E2-06](specs/E2-06-play-rec
 
 Folge für den Adapter: Trennt die Verbindung mitten im Druck, ergänzt `stop()` das Loslassen. Die erste „gedrückt“-Meldung nach dem Reconnect zählt als neuer Druck, weil der erste Versuch frühestens 1 s nach dem Trennsignal startet. Nur ein Druck, der die ganze Unterbrechung überdauert und danach weitere Pakete auslöst, schaltet ein zweites Mal.
 
+### Firmware-Revision `0x2A26`
+
+Der Controller-Adapter liest `0x2A26` aus Device Information `0x180A`, wenn das Profil die Characteristic mit `read` anbietet. Der Read startet direkt nach dem `RideOn`-Write und verzögert den Handshake nicht. Der Gerätedialog zeigt den Text unter **Technische Details** als „Firmware: …“, sonst „nicht gelesen“. Kein Verhalten hängt davon ab, auch nicht die Wahl zwischen `0x07` und `0x23`.
+
+- Belegt am rechten Click-v2-Puck: Der Mitschnitt vom 27.11.2026 enthält `31 2e 32 2e 30`, der Replay durch den echten Adapter zeigt `1.2.0`.
+- **UNVERIFIED:** Inhalt bei Henrys Play-Griffen. Beide Profile bieten ein lesbares `0x2A26`, kein Mitschnitt enthält einen Wert.
+
 ### Tasten (laut Zwift-Support / Doku-Zusammenstellungen)
 
 - Links: Steuerkreuz, analoges Paddel (ZL, orange), Seitentaste **LS**.

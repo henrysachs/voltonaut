@@ -53,6 +53,8 @@ it("replays the genuine capture through the real adapter: one handshake, + up, B
 
   expect(adapter.status()).toBe("ready");
   expect(adapter.description()).toContain("Rechter Click-v2-Puck bestätigt");
+  // The capture's own 0x2A26 read: "31 2e 32 2e 30".
+  expect(adapter.firmware()).toBe("1.2.0");
   expect(
     replay.transport.written().map((frame) => ({ ref: frame.ref, hex: toHex(frame.bytes) })),
   ).toEqual([

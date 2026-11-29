@@ -2,7 +2,12 @@ import type { StatusPublisher } from "../adapterShell.js";
 import type { EventBus } from "@voltonaut/shared";
 import type { ByteReader } from "../bytes.js";
 import type { SimClock, TickSource, Unsubscribe } from "../sim/index.js";
-import type { BleTransport, CharacteristicRef, DeviceSelection } from "../transport.js";
+import type {
+  BleTransport,
+  CharacteristicRef,
+  DeviceSelection,
+  GattProfile,
+} from "../transport.js";
 import {
   ZWIFT_PLAY_LEGACY_SERVICE,
   ZWIFT_PLAY_MEASUREMENT,
@@ -13,6 +18,7 @@ import { isClickV2LockNotice } from "./clickV2.js";
 import {
   CONTROLLER_SCAN,
   acceptsHandshakeReply,
+  readFirmwareRevision,
   zwiftControllerLink,
   type ZwiftControllerLink,
 } from "./controller.js";
@@ -52,6 +58,7 @@ export class PlaySession {
   private readonly held = new Set<ShiftButton>();
   private source = "";
   private latest: ControllerFrame | undefined;
+  private firmwareRevision: string | undefined;
 
   constructor(
     private readonly options: PlaySessionOptions,
@@ -60,6 +67,11 @@ export class PlaySession {
 
   description(): string {
     return this.message;
+  }
+
+  /** Firmware Revision String (0x2A26) for display only; undefined until read or when absent. */
+  firmware(): string | undefined {
+    return this.firmwareRevision;
   }
 
   private assertActive(): void {
@@ -235,6 +247,13 @@ export class PlaySession {
     ]);
   }
 
+  /** readFirmwareRevision never rejects; a stopped session keeps no late value. */
+  private async recordFirmware(profile: GattProfile): Promise<void> {
+    const firmware = await readFirmwareRevision(this.options.transport, profile);
+
+    if (this.active) this.firmwareRevision = firmware;
+  }
+
   async start(selection: DeviceSelection): Promise<void> {
     try {
       const profile = await this.options.transport.connect(CONTROLLER_SCAN, selection);
@@ -254,7 +273,11 @@ export class PlaySession {
         this.response(data);
       });
       this.assertActive();
-      await this.handshake(link.value);
+      // handshake() issues RideOn synchronously, so the firmware read queues behind it.
+      const handshake = this.handshake(link.value);
+
+      void this.recordFirmware(profile);
+      await handshake;
       this.assertActive();
     } catch (error) {
       if (this.active) {
