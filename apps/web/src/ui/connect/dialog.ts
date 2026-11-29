@@ -2,6 +2,7 @@ import type { ConnectionStatus, DeviceAdapter, EventBus } from "@voltonaut/share
 import type { TrainerControlPanel } from "@voltonaut/ble";
 import { button } from "../button.js";
 import { renderTrainerControl } from "./trainerControl.js";
+import { renderTrainerLogExport, type TrainerLogReader } from "./trainerLogExport.js";
 
 /** The device surface the dialog uses; every BLE adapter (real or sim transport) provides it. */
 export interface ConnectableDevice extends DeviceAdapter {
@@ -13,6 +14,8 @@ export interface ConnectableDevice extends DeviceAdapter {
 export interface ConnectSlot {
   readonly label: string;
   readonly adapter: ConnectableDevice;
+  /** Test-ride log, exported from this slot's technical details. */
+  readonly trainerLog?: TrainerLogReader;
 }
 
 const STATUS_TEXT: Readonly<Record<ConnectionStatus, string>> = {
@@ -133,6 +136,9 @@ function renderSlot(slot: ConnectSlot, bus: EventBus): HTMLElement {
 
   if (slot.adapter.control !== undefined)
     elements.row.append(renderTrainerControl(slot.adapter.control, elements.diagnosticBody));
+
+  if (slot.trainerLog !== undefined)
+    elements.diagnosticBody.append(renderTrainerLogExport(slot.trainerLog));
 
   renderSlotState(slot, elements, slot.adapter.status());
 

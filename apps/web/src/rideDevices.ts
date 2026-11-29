@@ -7,6 +7,7 @@ import {
   createRideDeviceSet,
   createSimDeviceTransports,
   createSimScript,
+  createTrainerLog,
   type DeviceTransports,
   type KeyboardSource,
 } from "@voltonaut/ble";
@@ -152,16 +153,20 @@ export function setupRideDevices(
   clockScale: number,
   source: DeviceSource,
 ): RideDevices {
+  const clock = { nowS: (): number => performance.now() / 1000 };
+  const trainerLog = createTrainerLog({ clock, wallClockMs: () => Date.now(), bus });
+
   const { trainer, heartRate, play } = createRideDeviceSet({
     bus,
-    clock: { nowS: (): number => performance.now() / 1000 },
+    clock,
     ticker: createIntervalTicker(100),
     clockScale,
     transports: source.transports,
+    trainerLog,
   });
 
   const slots: readonly ConnectSlot[] = [
-    { label: "Trainer", adapter: trainer },
+    { label: "Trainer", adapter: trainer, trainerLog },
     { label: "Pulsgurt", adapter: heartRate },
     ...play.map((adapter) => ({
       label: adapter.side === "left" ? "Linker Controller" : "Rechter Controller",
