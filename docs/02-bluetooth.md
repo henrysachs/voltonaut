@@ -134,6 +134,17 @@ Henrys zweiter Export `ble-2026-11-20T17-05-04.565Z.json` besteht dasselbe Fixtu
 
 Damit ist die bekannte digitale Feldzuordnung für beide konkreten Griffe hardwaregestützt. Spielanbindung, gleichzeitiger Betrieb mit Trainer und Pulsgurt sowie Trainersteuerung bleiben gesonderte Abnahmen.
 
+### Takt der Tastenstatus und Reconnect
+
+Ausgewertet aus beiden Mitschnitten vom 20.11.2026 ([E2-06](specs/E2-06-play-reconnect-shifts.md)):
+
+- Nach der `RideOn`-Antwort kommt kein `0x07`-Zustand, bis sich eine Taste ändert (rechts 27 s, links 12 s später). Der Griff meldet seinen Zustand nach dem Verbinden nicht von sich aus.
+- Eine gehaltene Seitentaste wiederholt denselben Zustand etwa alle 90 ms. Die fünf gemessenen Drücke dauerten 120–210 ms (zwei bis drei Pakete).
+- Nach dem Loslassen folgt derselbe Ruhezustand etwa zehnmal über rund 0,9 s, danach Stille. `0x15` kommt etwa einmal pro Sekunde.
+- **UNVERIFIED:** ob ein gehaltener Zustand länger als etwa 0,9 s wiederholt wird. Kein Mitschnitt enthält einen so langen Druck.
+
+Folge für den Adapter: Trennt die Verbindung mitten im Druck, ergänzt `stop()` das Loslassen. Die erste „gedrückt“-Meldung nach dem Reconnect zählt als neuer Druck, weil der erste Versuch frühestens 1 s nach dem Trennsignal startet. Nur ein Druck, der die ganze Unterbrechung überdauert und danach weitere Pakete auslöst, schaltet ein zweites Mal.
+
 ### Tasten (laut Zwift-Support / Doku-Zusammenstellungen)
 
 - Links: Steuerkreuz, analoges Paddel (ZL, orange), Seitentaste **LS**.
