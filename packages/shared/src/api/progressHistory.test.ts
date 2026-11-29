@@ -4,7 +4,9 @@ import { ProgressHistoryQuerySchema, ProgressHistoryResponseSchema } from "./ind
 
 const JOURNAL = {
   journalId: "6f1c1d2e-3b4a-4c5d-8e9f-0a1b2c3d4e5f",
-  routeId: "voltonaut-loop",
+  worldId: "voltonaut",
+  worldRevision: "1",
+  pathId: "voltonaut-loop",
   startedAt: "2026-11-26T08:00:00.000Z",
   lastConfirmedAt: "2026-11-26T08:30:00.000Z",
   confirmedTicks: 1800,
@@ -28,6 +30,7 @@ it("accepts a page of confirmed journals with a cursor", () => {
 
 it.each([
   ["unknown fields", { ...JOURNAL, extra: 1 }],
+  ["both reference forms", { ...JOURNAL, routeId: "test-loop", routeRevision: "1" }],
   ["volts that do not add up", { ...JOURNAL, withheldVolts: 6 }],
   ["a confirmation before the start", { ...JOURNAL, lastConfirmedAt: "2026-11-26T07:00:00.000Z" }],
   ["unsorted reward days", { ...JOURNAL, rewardDays: ["2026-11-27", "2026-11-26"] }],

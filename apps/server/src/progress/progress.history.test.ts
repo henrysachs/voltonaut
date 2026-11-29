@@ -7,6 +7,8 @@ import {
   JOURNAL_ID,
   NOW_MS,
   OTHER_JOURNAL_ID,
+  STORED_ROUTE,
+  WORLD_PATH,
   accept,
   batch,
   checkpoint,
@@ -68,7 +70,7 @@ it("sums the confirmed ranges of an own journal and hides other accounts", async
     journals: [
       {
         journalId: JOURNAL_ID,
-        routeId: first.routeId,
+        ...WORLD_PATH,
         startedAt: new Date(NOW_MS).toISOString(),
         lastConfirmedAt: new Date(second.endedAtMs).toISOString(),
         confirmedTicks: 5,
@@ -84,6 +86,18 @@ it("sums the confirmed ranges of an own journal and hides other accounts", async
   expect((await history(f, f.other.sessionToken)).journals.map(({ journalId: id }) => id)).toEqual([
     OTHER_JOURNAL_ID,
   ]);
+});
+
+it("names the route of a journal stored before connected worlds", async () => {
+  const f = await fixture();
+  grantConsent(f.db, f.owner);
+
+  accept(f, f.owner, batch([checkpoint({ reference: STORED_ROUTE })]));
+
+  const [journal] = (await history(f, f.owner.sessionToken)).journals;
+
+  expect(journal).toMatchObject(STORED_ROUTE);
+  expect(journal).not.toHaveProperty("worldId");
 });
 
 it("pages newest first with a stable cursor", async () => {

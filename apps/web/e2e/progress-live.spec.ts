@@ -14,7 +14,9 @@ const USER = {
 
 const JOURNAL = {
   journalId: "6f1c1d2e-3b4a-4c5d-8e9f-0a1b2c3d4e5f",
-  routeId: "test-loop",
+  worldId: "test-loop",
+  worldRevision: "1",
+  pathId: "test-loop",
   startedAt: "2026-11-26T08:00:00.000Z",
   lastConfirmedAt: "2026-11-26T08:30:00.000Z",
   confirmedTicks: 36_000,

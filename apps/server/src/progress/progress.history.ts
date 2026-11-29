@@ -9,6 +9,7 @@ import {
 } from "@voltonaut/shared";
 import type { ServerDatabase } from "../database/drizzle.provider.js";
 import type { ProgressRangeStore } from "./progress.range-store.js";
+import { storedRideReference } from "./progress.reference.js";
 import type { ProgressTables, RideProgressJournalRow } from "./progress.schema.js";
 
 /* oxlint-disable typescript/prefer-readonly-parameter-types -- Volts receipts carry Zod brands and Drizzle handles stay mutable; the rule cannot resolve these aliases. */
@@ -41,7 +42,7 @@ function summarize(
 
   return {
     journalId: journal.journalId,
-    routeId: journal.routeId,
+    ...storedRideReference(journal),
     startedAt: new Date(journal.startedAtMs).toISOString(),
     lastConfirmedAt: new Date(journal.lastEndedAtMs).toISOString(),
     confirmedTicks: last.endTick,

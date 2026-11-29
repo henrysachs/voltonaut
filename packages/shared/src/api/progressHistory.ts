@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { JournalIdSchema, VoltsAmountSchema, VoltsRewardDaySchema } from "../economy.js";
+import { withRideReference } from "../rideReference.js";
 
 export const PROGRESS_HISTORY_PAGE_SIZE = 20;
 
@@ -14,11 +15,13 @@ export const ProgressHistoryQuerySchema = z
   .strict()
   .readonly();
 
-/** One server-confirmed ride journal: only ranges with a stored receipt count (spec E6-11 AK1). */
-export const ProgressHistoryJournalSchema = z
-  .object({
-    journalId: JournalIdSchema,
-    routeId: z.string().min(1).max(64),
+/**
+ * One server-confirmed ride journal: only ranges with a stored receipt count (spec E6-11 AK1). The
+ * journal names its world path, or its route if it was stored before connected worlds (ADR-033 §7).
+ */
+export const ProgressHistoryJournalSchema = withRideReference(
+  { journalId: JournalIdSchema },
+  {
     startedAt: z.string().datetime(),
     lastConfirmedAt: z.string().datetime(),
     confirmedTicks: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
@@ -27,9 +30,9 @@ export const ProgressHistoryJournalSchema = z
     awardedVolts: VoltsAmountSchema,
     withheldVolts: VoltsAmountSchema,
     candidateVolts: VoltsAmountSchema,
-  })
-  .strict()
-  .readonly()
+  },
+  z.string().min(1).max(64),
+)
   .refine(
     (journal: Readonly<{ awardedVolts: number; withheldVolts: number; candidateVolts: number }>) =>
       journal.awardedVolts + journal.withheldVolts === journal.candidateVolts,
