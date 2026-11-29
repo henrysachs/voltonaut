@@ -2,6 +2,7 @@ import { createEventBus } from "@voltonaut/shared";
 import { bytesToDataView, type ReadOnlyBytes } from "../bytes.js";
 import { createManualClock } from "../sim/clock.js";
 import { createManualTicker } from "../sim/tick.js";
+import { createTrainerLog, type TrainerLog } from "../trainerLogRecorder.js";
 import type { GattWriteMode, GattProperty, NotificationListener } from "../transport.js";
 import {
   FITNESS_MACHINE_CONTROL_POINT,
@@ -50,8 +51,10 @@ export class ControlTestRig {
   private writeDelay: Promise<void> = Promise.resolve();
   readonly bus = createEventBus();
   readonly control: FtmsControlConnection;
+  /** Present only for a rig built with `logged`; the same bus and clock feed it. */
+  readonly log: TrainerLog | undefined;
 
-  constructor(clockScale = 1) {
+  constructor(clockScale = 1, logged = false) {
     const transport: ControlTransport = {
       subscribe: (ref, listener) => {
         this.listeners.set(ref.characteristicUuid, listener);
@@ -64,8 +67,11 @@ export class ControlTestRig {
       write: (_ref, bytes, mode) => this.write(bytes, mode),
     };
 
+    this.log = logged
+      ? createTrainerLog({ clock: this.clock, wallClockMs: () => 0, bus: this.bus })
+      : undefined;
     this.control = createFtmsControl(
-      { clock: this.clock, ticker: this.ticker, clockScale, transport },
+      { clock: this.clock, ticker: this.ticker, clockScale, transport, log: this.log },
       this.bus,
     );
     this.attach();

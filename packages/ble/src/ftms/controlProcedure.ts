@@ -1,7 +1,8 @@
 import { parseControlResponse, type ControlResult } from "./controlCodec.js";
-import type { ByteReader, ReadOnlyBytes } from "../bytes.js";
+import { readerBytes, toHex, type ByteReader, type ReadOnlyBytes } from "../bytes.js";
 import type { SimClock } from "../sim/clock.js";
 import type { TickSource, Unsubscribe } from "../sim/tick.js";
+import type { ProcedureOpCode, TrainerLogSink } from "../trainerLog.js";
 import type { BleTransport } from "../transport.js";
 import {
   FITNESS_MACHINE_CONTROL_POINT,
@@ -12,7 +13,7 @@ import {
 export type ControlTransport = Readonly<Pick<BleTransport, "write" | "subscribe">>;
 
 interface PendingProcedure {
-  readonly opcode: number | "subscribe";
+  readonly opcode: ProcedureOpCode;
   readonly deadlineS: number;
   readonly resolve: (success: boolean) => void;
   writeComplete: boolean;
@@ -33,7 +34,7 @@ const START_OR_RESUME = 0x07;
  * and Incyclist also treat the Start result as non-fatal.
  */
 // UNVERIFIED: docs/02-bluetooth.md#zwift-hub-one – the FTMS v1.0 section for this case is not checked here.
-function acknowledges(opcode: number | "subscribe", result: ControlResult): boolean {
+function acknowledges(opcode: ProcedureOpCode, result: ControlResult): boolean {
   return result === "success" || (opcode === START_OR_RESUME && result === "failed");
 }
 
@@ -48,6 +49,7 @@ export class ControlProcedure {
     private readonly clock: SimClock,
     ticker: TickSource,
     private readonly failure: (reason: string, lost: boolean) => void,
+    private readonly log?: TrainerLogSink,
   ) {
     this.stops.push(
       ticker.start(() => {
@@ -57,6 +59,7 @@ export class ControlProcedure {
           this.pending !== undefined &&
           (!Number.isFinite(nowS) || nowS >= this.pending.deadlineS)
         ) {
+          this.log?.record({ kind: "timeout", opCode: this.pending.opcode });
           this.fail("FTMS-Antwort/Write unbestätigt. Neu verbinden; Widerstand unbekannt.");
         }
       }),
@@ -82,6 +85,7 @@ export class ControlProcedure {
     const pending = this.pending;
 
     if (pending !== undefined && this.clock.nowS() >= pending.deadlineS) {
+      this.log?.record({ kind: "timeout", opCode: pending.opcode });
       this.fail("FTMS-Antwort nach Frist. Neu verbinden; Widerstand unbekannt.");
 
       return;
@@ -95,14 +99,20 @@ export class ControlProcedure {
 
   private response(data: ByteReader): void {
     if (!this.usable) return;
+    const response = parseControlResponse(data);
+
+    this.log?.record(
+      response.ok
+        ? { kind: "result", opCode: response.value.opcode, result: response.value.result }
+        : { kind: "invalidResult", bytes: toHex(readerBytes(data)) },
+    );
 
     if (this.pending !== undefined && this.clock.nowS() >= this.pending.deadlineS) {
+      this.log?.record({ kind: "timeout", opCode: this.pending.opcode });
       this.fail("Verspätete FTMS-Antwort. Neu verbinden; Widerstand unbekannt.");
 
       return;
     }
-
-    const response = parseControlResponse(data);
 
     if (!response.ok) {
       this.fail("Ungültige FTMS-Antwort. Neu verbinden; Widerstand unbekannt.");
@@ -135,7 +145,7 @@ export class ControlProcedure {
     this.complete();
   }
 
-  private begin(opcode: number | "subscribe", start: () => Promise<void>): Promise<boolean> {
+  private begin(opcode: ProcedureOpCode, start: () => Promise<void>): Promise<boolean> {
     if (!this.usable || this.pending !== undefined) {
       return Promise.resolve(false);
     }
@@ -168,6 +178,7 @@ export class ControlProcedure {
           return true;
         })
         .catch(() => {
+          if (this.usable) this.log?.record({ kind: "writeFailed", opCode: opcode });
           this.fail("FTMS-Übertragung unbestätigt. Neu verbinden; Widerstand unbekannt.");
         });
     });
@@ -194,7 +205,10 @@ export class ControlProcedure {
 
       if (this.usable && statusNotifications) {
         await this.subscribe(FITNESS_MACHINE_STATUS, (data) => {
-          if (!this.usable || data.byteLength === 0) return;
+          if (!this.usable) return;
+          this.log?.record({ kind: "machineStatus", bytes: toHex(readerBytes(data)) });
+
+          if (data.byteLength === 0) return;
           const opcode = data.getUint8(0);
 
           if (opcode === 0xff || opcode === 0x01) {
@@ -211,6 +225,10 @@ export class ControlProcedure {
   }
 
   run(opcode: number, bytes: ReadOnlyBytes): Promise<boolean> {
-    return this.begin(opcode, () => this.transport.write(CONTROL_POINT, bytes, "withResponse"));
+    return this.begin(opcode, () => {
+      this.log?.record({ kind: "write", opCode: opcode, bytes: toHex(bytes) });
+
+      return this.transport.write(CONTROL_POINT, bytes, "withResponse");
+    });
   }
 }

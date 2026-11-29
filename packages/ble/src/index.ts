@@ -48,6 +48,12 @@ export * from "./reconnect.js";
 
 export * from "./simDevices.js";
 
+export * from "./trainerLog.js";
+
+export * from "./trainerLogParse.js";
+
+export * from "./trainerLogRecorder.js";
+
 export * from "./replay/ReplayTransport.js";
 
 export * from "./sim/index.js";

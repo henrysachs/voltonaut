@@ -9,6 +9,7 @@ import type { EventBus } from "@voltonaut/shared";
 import { createTrainerAdapter, type TrainerAdapter } from "./ftms/adapter.js";
 import { createHeartRateAdapter, type HeartRateAdapter } from "./hrs/adapter.js";
 import type { SimClock, TickSource } from "./sim/index.js";
+import type { TrainerLogSink } from "./trainerLog.js";
 import type { BleTransport } from "./transport.js";
 import { createWebBluetoothTransport } from "./webBluetoothTransport.js";
 import type { WebBluetoothCentral } from "./webBluetoothTypes.js";
@@ -40,6 +41,8 @@ export interface RideDeviceSetOptions {
   /** Ride clock scale, fixed for the set's lifetime; trainer control requires exactly 1. */
   readonly clockScale: number;
   readonly transports: DeviceTransports;
+  /** Test-ride log for the trainer; absent in tests that only need the devices. */
+  readonly trainerLog?: TrainerLogSink | undefined;
 }
 
 export function createRideDeviceSet(options: RideDeviceSetOptions): RideDeviceSet {
@@ -52,6 +55,7 @@ export function createRideDeviceSet(options: RideDeviceSetOptions): RideDeviceSe
       ticker,
       clockScale,
       transport: transports.trainer,
+      log: options.trainerLog,
     }),
     heartRate: createHeartRateAdapter({ bus, clock, ticker, transport: transports.heartRate }),
     play: transports.play.map(({ side, transport }) =>
