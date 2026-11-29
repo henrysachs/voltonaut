@@ -16,6 +16,7 @@ export const RIDE_ON = "52 69 64 65 4f 6e";
 export const RIGHT_RELEASED = "07 08 00 10 01 18 01 20 01 28 01 30 01 38 01 40 00 48 00";
 export const RIGHT_PRESSED = RIGHT_RELEASED.replace("30 01", "30 00");
 export const LEFT_PRESSED = RIGHT_PRESSED.replace("08 00", "08 01");
+export const LEFT_RELEASED = RIGHT_RELEASED.replace("08 00", "08 01");
 
 const PROFILE: GattProfile = {
   services: [
