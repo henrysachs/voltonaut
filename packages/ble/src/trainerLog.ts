@@ -1,6 +1,6 @@
 /**
  * Data model of the timestamped trainer log for real test rides
- * (docs/specs/E2-06-trainer-log.md). Trainer code records facts where they happen;
+ * (docs/specs/E2-07-trainer-log.md). Trainer code records facts where they happen;
  * trainerLogRecorder.ts stamps and keeps them.
  */
 import type { ConnectionStatus, DeviceEvent } from "@voltonaut/shared";

@@ -98,6 +98,8 @@ Fehler, Rechteverlust (`0x05`/Status `0xFF`), Trainer-Resetstatus `0x01`, Discon
 
 **UNVERIFIED:** Henrys Trainer-Firmware, paralleler Funkbetrieb und physisches Gefühl. Die Engine verwendet weiterhin `mT=83 kg` als Annahme. Profil-Kettenblatt/Cog müssen dem realen Rad entsprechen; Kalibrierung und <300-ms-Gefühlsabnahme bleiben offen. Native GATT-Fakes und Sim prüfen Software, nicht echte Bremskräfte oder Funklatenz.
 
+**Trainerprotokoll ([E2-07](specs/E2-07-trainer-log.md)):** Seit dem Laden der Seite zeichnet der Trainer-Adapter Ziel, Control-Point-Write, Antwort oder Timeout, Authority-Wechsel, Fitness Machine Status, Verbindung, Schaltdrücke und Indoor Bike Data mit monotoner Zeit auf. Export als JSON in den technischen Details der Trainerkarte. Die Zusammenfassung nennt ACK-Latenz, nicht gefühlten Widerstand. Der 250-ms-Slot wird auf den 100-ms-Ticker aufgerundet; ein Ziel kann daher bis etwa 300 ms auf seinen Write warten, bevor Funk-Laufzeit hinzukommt (Sim-Messung in E2-07).
+
 ## 3. Pulsgurt: Heart Rate Service ✅
 
 - Service `0x180D`, Heart Rate Measurement `0x2A37` (notify).
