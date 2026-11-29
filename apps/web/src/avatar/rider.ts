@@ -1,12 +1,12 @@
 import * as THREE from "three";
 
 import { DEFAULT_AVATAR_CONFIG } from "@voltonaut/rules";
-import { AvatarConfigSchema, type AvatarConfig } from "@voltonaut/shared";
+import type { AvatarConfig } from "@voltonaut/shared";
 
 import { disposeObject } from "../world/resources.js";
 import type { FrameInput, RenderSystem } from "../world/scheduler.js";
 import { BikeModel } from "./bikeModel.js";
-import { avatarLook } from "./look.js";
+import { avatarLook, sameAvatarLook } from "./look.js";
 import { advanceCrankRad, wheelAngleRad } from "./motion.js";
 import { riderJoints, type RiderJoints } from "./pose.js";
 import { RiderBody } from "./riderBody.js";
@@ -189,14 +189,6 @@ export function createRiderModel(wheelCircM: number): RiderOnBike {
   return new RiderOnBike(wheelCircM);
 }
 
-/** Equal looks; the schema fixes the key order of both sides. */
-function sameLook(left: Readonly<AvatarConfig>, right: Readonly<AvatarConfig>): boolean {
-  return (
-    JSON.stringify(AvatarConfigSchema.parse(left)) ===
-    JSON.stringify(AvatarConfigSchema.parse(right))
-  );
-}
-
 export function createRider(wheelCircM: number): RiderView {
   const rider = new RiderOnBike(wheelCircM, true);
   let requested: AvatarConfig = DEFAULT_AVATAR_CONFIG;
@@ -205,7 +197,7 @@ export function createRider(wheelCircM: number): RiderView {
   return {
     setLook(config) {
       // An unchanged look (e.g. a guest's default) must not change bike and body mid-ride.
-      if (sameLook(config, requested)) return;
+      if (sameAvatarLook(config, requested)) return;
       requested = config;
       // Before the deferred body exists, the rider keeps the look and builds the body in it.
       rider.setLook(config);
