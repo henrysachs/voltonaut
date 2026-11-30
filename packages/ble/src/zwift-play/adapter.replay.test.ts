@@ -84,6 +84,8 @@ it.each(CASES)(
 
     await connected;
     expect(adapter.status()).toBe("ready");
+    // Neither capture holds a 0x2A26 value, so no firmware is invented.
+    expect(adapter.firmware()).toBeUndefined();
     expect(events).toMatchObject(
       presses.map((pressed) => ({
         type: "controller.button",

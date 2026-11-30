@@ -1,7 +1,9 @@
 import { expect, it } from "vitest";
 import { createEventBus, type DeviceEvent } from "@voltonaut/shared";
 import {
+  CONTROLLER_SCAN,
   createPlayAdapter,
+  readFirmwareRevision,
   toHex,
   ZWIFT_PLAY_CONTROL_POINT,
   ZWIFT_PLAY_V2_SERVICE,
@@ -26,6 +28,15 @@ it.each([
   ["z", "z"],
 ] as const)("marker %s shows exactly the %s button pressed", (marker, button) => {
   expect(summarizeClick(CLICK_CAPTURE).pressedByMarker.get(marker)).toEqual([button]);
+});
+
+it("decodes the capture's own 0x2A26 read as 1.2.0", async () => {
+  // The capture read 0x2A26 25 s before RideOn; the adapter reads only after the RideOn reply,
+  // when the replay has already delivered that entry, so the decode is checked on its own.
+  const replay = replayCapture(CLICK_CAPTURE);
+  const profile = await replay.transport.connect(CONTROLLER_SCAN, "select");
+
+  await expect(readFirmwareRevision(replay.transport, profile)).resolves.toBe("1.2.0");
 });
 
 it("replays the genuine capture through the real adapter: one handshake, + up, B down", async () => {

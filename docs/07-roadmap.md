@@ -59,6 +59,8 @@ Teilschritt [E2-03](specs/E2-03-ftms-virtual-shifting.md) verbindet die vorhande
 
 Teilschritt [E2-07](specs/E2-07-trainer-log.md) zeichnet für die Probefahrt ein zeitgestempeltes Trainerprotokoll auf (Ziel, Write, ACK/Timeout, Authority, Status, Verbindung, Schaltdrücke, Messwerte) und exportiert es als JSON. Das liefert die „Logs“ der Testfahrt-Checkbox; Fahrt, Gefühl und Hardwareabnahme stehen aus, die Checkbox bleibt offen.
 
+Teilschritt [E2-06](specs/E2-06-play-reconnect-shifts.md) belegt 100 Drücke über beide Play-Adapter, Bus, Worker und Engine mit genau 100 Gangschritten, auch über Reconnects. Bekannte Grenze: Wird eine Seitentaste über die ganze Unterbrechung gehalten, schaltet derselbe Druck nach dem Reconnect ein zweites Mal, sobald der Griff ein Paket sendet; am rechten Griff genügt eine Bewegung des Paddels. Stand: softwaregeprüft, Hardwareabnahme offen.
+
 - [ ] Play-Firmware feststellen (1.x: 2 Verbindungen, `0x07` / 2.0.1: 1 Verbindung, vermutlich `0x23`)
 - [ ] Klartext-Handshake („RideOn") + eigener Mini-Protobuf-Decoder für `0x07`, Bitmap-Decoder `0x23` – beide gegen Sniffer-Fixtures; ButtonMap-JSON
 - [ ] Bei FW 1.x: zwei Griffe parallel verbinden und zuordnen (Device-Typ 2/3), getrennter Reconnect

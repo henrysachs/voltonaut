@@ -1,9 +1,11 @@
 import { parseFailure, type ByteReader, type ParseResult, type ReadOnlyBytes } from "../bytes.js";
-import type { GattProfile, ScanOptions } from "../transport.js";
+import { decodeDeviceText } from "../labDecode.js";
+import type { BleTransport, GattProfile, ScanOptions } from "../transport.js";
 import {
   BATTERY_SERVICE,
   CYCLING_POWER_SERVICE,
   DEVICE_INFORMATION_SERVICE,
+  FIRMWARE_REVISION,
   FITNESS_MACHINE_SERVICE,
   ZWIFT_PLAY_COMMAND_RESPONSE,
   ZWIFT_PLAY_CONTROL_POINT,
@@ -101,4 +103,37 @@ export function acceptsHandshakeReply(link: ZwiftControllerLink, data: ByteReade
   return link.family === "clickV2"
     ? bytesStartWith(data, link.handshake)
     : data.byteLength === link.handshake.length && bytesStartWith(data, link.handshake);
+}
+
+function offersFirmwareRead(profile: GattProfile): boolean {
+  return profile.services.some(
+    (service) =>
+      service.uuid === DEVICE_INFORMATION_SERVICE &&
+      service.characteristics.some(
+        (item) => item.uuid === FIRMWARE_REVISION && item.properties.includes("read"),
+      ),
+  );
+}
+
+/**
+ * Firmware Revision String (0x2A26) for display only; undefined when the profile offers
+ * no readable 0x2A26 or the read fails. Never rejects.
+ */
+// UNVERIFIED: docs/02-bluetooth.md#firmware-revision-0x2a26 – both Play captures list a readable 0x2A26, but none holds the Play value.
+export async function readFirmwareRevision(
+  transport: Readonly<Pick<BleTransport, "read">>,
+  profile: GattProfile,
+): Promise<string | undefined> {
+  if (!offersFirmwareRead(profile)) return undefined;
+
+  try {
+    return decodeDeviceText(
+      await transport.read({
+        serviceUuid: DEVICE_INFORMATION_SERVICE,
+        characteristicUuid: FIRMWARE_REVISION,
+      }),
+    );
+  } catch {
+    return undefined;
+  }
 }
