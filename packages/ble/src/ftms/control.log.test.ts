@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import { toHex } from "../bytes.js";
-import type { TrainerLogEntry, TrainerLogExport } from "../trainerLog.js";
+import type { TrainerLogEntry, TrainerLogExport, TrainerLogFact } from "../trainerLog.js";
+import { TrainerAdapterRig } from "./adapterTestRig.js";
+import type { TrainerAuthority } from "./authority.js";
 import type { SimulationCommand } from "./controlCodec.js";
 import { ControlTestRig, settle } from "./controlTestRig.js";
 
@@ -71,26 +73,99 @@ function exported(r: Readonly<Pick<ControlTestRig, "log">>): TrainerLogExport {
   return r.log.export();
 }
 
-it("sends the identical command sequence with and without the log attached", async () => {
+/** Every authority the control publishes to its listeners (dialog, HUD), in order. */
+function published(r: Readonly<Pick<ControlTestRig, "control">>): readonly TrainerAuthority[] {
+  const seen: TrainerAuthority[] = [];
+
+  r.control.subscribe(() => {
+    seen.push(r.control.view().authority);
+  });
+
+  return seen;
+}
+
+/** Facts the recorder takes from the bus; every other entry came through the control's sink. */
+const BUS_KINDS: ReadonlySet<TrainerLogEntry["kind"]> = new Set(["sample", "connection", "shift"]);
+
+it("sends and publishes the same with no log, a log, a wrapped log and a throwing sink", async () => {
   const plain = new ControlTestRig();
-  const logged = new ControlTestRig(1, true);
+  const logged = new ControlTestRig(1, "recorder");
+  const wrapped = new ControlTestRig(1, "recorder", 1);
+  const throwing = new ControlTestRig(1, "throwing");
+  const expected = published(plain);
+
+  const authorities = {
+    log: published(logged),
+    wrapped: published(wrapped),
+    throwing: published(throwing),
+  };
+
   await ride(plain);
   await ride(logged);
+  await ride(wrapped);
+  await ride(throwing);
 
-  expect(sent(logged.writes)).toEqual(sent(plain.writes));
+  const writes = sent(plain.writes);
+
+  expect({
+    log: sent(logged.writes),
+    wrapped: sent(wrapped.writes),
+    throwing: sent(throwing.writes),
+  }).toEqual({ log: writes, wrapped: writes, throwing: writes });
+  expect(authorities).toEqual({ log: expected, wrapped: expected, throwing: expected });
+  expect(throwing.control.view()).toEqual(plain.control.view());
   expect(logged.control.view()).toEqual(plain.control.view());
   // The ride exercises every path: two enables, coalescing, a timeout and a loss. The timed-out
   // 2 % is never repeated; 3 % is the engine's current target, offered again after re-enable.
   expect(plain.simGrades()).toEqual([0, 450, 700, 800, 200, 0, 300, 500]);
-  expect(exported(logged).entries.filter((entry) => entry.kind === "write")).toHaveLength(
-    plain.writes.length,
+  expect(expected.map((authority) => authority.kind)).toEqual(
+    expect.arrayContaining(["active", "failed", "lost"]),
   );
-  plain.control.dispose();
-  logged.control.dispose();
+
+  const entries = exported(logged).entries;
+
+  expect(entries.filter((entry) => entry.kind === "write")).toHaveLength(plain.writes.length);
+  // Every control fact reached the throwing sink, so every hook threw and changed nothing.
+  expect(throwing.thrown).toBe(entries.filter((entry) => !BUS_KINDS.has(entry.kind)).length);
+  // Capacity 1 overwrote on every entry but the first while commands were flowing.
+  expect(exported(wrapped)).toMatchObject({
+    capacity: 1,
+    droppedEntries: entries.length - 1,
+    entries: [entries.at(-1)],
+  });
+
+  for (const r of [plain, logged, wrapped, throwing]) r.control.dispose();
+});
+
+function hex(writes: readonly TrainerAdapterRig["writes"][number][]): readonly string[] {
+  return writes.map((write) => toHex(write.bytes));
+}
+
+it("connects and enables through the adapter while its log sink throws", async () => {
+  const thrown: TrainerLogFact["kind"][] = [];
+  const plain = new TrainerAdapterRig();
+
+  const throwing = new TrainerAdapterRig(1, {
+    record: (fact) => {
+      thrown.push(fact.kind);
+      throw new Error("log sink down");
+    },
+  });
+
+  await plain.adapter.connect();
+  await plain.adapter.control.enable();
+  await throwing.adapter.connect();
+  await throwing.adapter.control.enable();
+
+  expect(throwing.adapter.status()).toBe("ready");
+  expect(throwing.adapter.control.view()).toEqual(plain.adapter.control.view());
+  expect(hex(throwing.writes)).toEqual(hex(plain.writes));
+  expect(hex(throwing.writes)).toEqual(["00", "07", "11 00 00 00 00 00 00"]);
+  expect(thrown.slice(0, 2)).toEqual(["device", "authority"]);
 });
 
 it("records target, write and ACK in order with times from the injected clock", async () => {
-  const r = new ControlTestRig(1, true);
+  const r = new ControlTestRig(1, "recorder");
   await r.control.enable();
   await r.advance(0.25);
   r.cadence(90);
@@ -124,7 +199,7 @@ it("records target, write and ACK in order with times from the injected clock", 
 });
 
 it("logs a timeout, then no target or write until a new session", async () => {
-  const r = new ControlTestRig(1, true);
+  const r = new ControlTestRig(1, "recorder");
   await r.control.enable();
   await r.advance(0.25);
   r.cadence(90);
@@ -156,7 +231,7 @@ it("logs a timeout, then no target or write until a new session", async () => {
 });
 
 it("logs the Fitness Machine Status that ends control as lost", async () => {
-  const r = new ControlTestRig(1, true);
+  const r = new ControlTestRig(1, "recorder");
   await r.control.enable();
   r.lost(0xff);
 
@@ -175,7 +250,7 @@ it("logs the Fitness Machine Status that ends control as lost", async () => {
 });
 
 it("logs a refused write and a malformed indication before the failure they cause", async () => {
-  const refused = new ControlTestRig(1, true);
+  const refused = new ControlTestRig(1, "recorder");
   refused.failWrite();
   await refused.control.enable();
 
@@ -187,7 +262,7 @@ it("logs a refused write and a malformed indication before the failure they caus
     "authority",
   ]);
 
-  const malformed = new ControlTestRig(1, true);
+  const malformed = new ControlTestRig(1, "recorder");
   malformed.ack(false);
   const enabling = malformed.control.enable();
   await settle();

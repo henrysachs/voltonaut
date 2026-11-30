@@ -1,7 +1,7 @@
 import type { TrainerCommand } from "@voltonaut/shared";
+import type { IsolatedTrainerLog } from "../isolatedTrainerLog.js";
 import type { SimClock } from "../sim/clock.js";
 import type { TickSource, Unsubscribe } from "../sim/tick.js";
-import type { TrainerLogSink } from "../trainerLog.js";
 import type { TrainerAuthority } from "./authority.js";
 import type { ControlTransport } from "./controlProcedure.js";
 import type { SimulationCommand } from "./controlCodec.js";
@@ -51,6 +51,6 @@ export interface ControlOptions {
   readonly ticker: TickSource;
   /** Ride clock scale, fixed at creation. Control is refused unless it is exactly 1. */
   readonly clockScale: number;
-  /** Receives control facts synchronously; it never influences what is written. */
-  readonly log?: TrainerLogSink | undefined;
+  /** Receives control facts synchronously; isolated, so it never influences what is written. */
+  readonly log: IsolatedTrainerLog;
 }

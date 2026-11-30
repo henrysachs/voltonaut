@@ -1,8 +1,9 @@
 import { parseControlResponse, type ControlResult } from "./controlCodec.js";
 import { readerBytes, toHex, type ByteReader, type ReadOnlyBytes } from "../bytes.js";
+import type { IsolatedTrainerLog } from "../isolatedTrainerLog.js";
 import type { SimClock } from "../sim/clock.js";
 import type { TickSource, Unsubscribe } from "../sim/tick.js";
-import type { ProcedureOpCode, TrainerLogSink } from "../trainerLog.js";
+import type { ProcedureOpCode } from "../trainerLog.js";
 import type { BleTransport } from "../transport.js";
 import {
   FITNESS_MACHINE_CONTROL_POINT,
@@ -49,7 +50,7 @@ export class ControlProcedure {
     private readonly clock: SimClock,
     ticker: TickSource,
     private readonly failure: (reason: string, lost: boolean) => void,
-    private readonly log?: TrainerLogSink,
+    private readonly log?: IsolatedTrainerLog,
   ) {
     this.stops.push(
       ticker.start(() => {

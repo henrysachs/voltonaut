@@ -2,6 +2,7 @@ import { createEventBus, type DeviceEvent } from "@voltonaut/shared";
 import { bytesToDataView, type ReadOnlyBytes } from "../bytes.js";
 import { createManualClock } from "../sim/clock.js";
 import { createManualTicker } from "../sim/tick.js";
+import type { TrainerLogSink } from "../trainerLog.js";
 import type { BleTransport, GattProfile, NotificationListener } from "../transport.js";
 import {
   FITNESS_MACHINE_CONTROL_POINT,
@@ -42,7 +43,7 @@ export class TrainerAdapterRig {
   private readonly disconnected = new Set<() => void>();
   private autoAck = true;
 
-  constructor(clockScale = 1) {
+  constructor(clockScale = 1, log?: TrainerLogSink) {
     const transport: BleTransport = {
       deviceName: () => "FTMS test trainer",
       deviceId: () => "trainer-1",
@@ -81,6 +82,7 @@ export class TrainerAdapterRig {
       ticker: this.ticker,
       clockScale,
       transport,
+      log,
     });
     this.bus.subscribe("trainer.data", (event) => {
       this.samples.push(event);

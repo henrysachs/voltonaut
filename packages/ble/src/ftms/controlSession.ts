@@ -70,7 +70,7 @@ export class FtmsControlSession {
 
   private publish(authority: TrainerAuthority): void {
     this.authority = authority;
-    this.options.log?.record({ kind: "authority", authority });
+    this.options.log.record({ kind: "authority", authority });
     this.changed();
   }
 
@@ -134,7 +134,7 @@ export class FtmsControlSession {
 
     this.target = encoded.value.command;
     this.latest = { encoded: encoded.value, tS: this.options.clock.nowS() };
-    this.options.log?.record({
+    this.options.log.record({
       kind: "target",
       command: encoded.value.command,
       bytes: toHex(encoded.value.bytes),
