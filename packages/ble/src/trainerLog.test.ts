@@ -39,6 +39,22 @@ function at(tMs: number, fact: TrainerLogFact): TrainerLogEntry {
 
 const ACTIVE = { kind: "authority", authority: { kind: "active" } } as const;
 
+function target(tMs: number, bytes: string): TrainerLogEntry {
+  return at(tMs, { kind: "target", command: COMMAND, bytes });
+}
+
+function write(tMs: number, bytes: string): TrainerLogEntry {
+  return at(tMs, { kind: "write", opCode: 0x11, bytes });
+}
+
+function shift(tMs: number): TrainerLogEntry {
+  return at(tMs, { kind: "shift", direction: "up", source: "play-right" });
+}
+
+function ack(tMs: number, result: "success" | "failed" = "success"): TrainerLogEntry {
+  return at(tMs, { kind: "result", opCode: 0x11, result });
+}
+
 /** One acknowledged 0x11 cycle: target and write at `startMs`, the result after `latencyMs`. */
 function cycle(
   startMs: number,
@@ -191,10 +207,73 @@ it("uses nearest-rank percentiles and ignores failed results and timeouts", () =
   expect(summary.note).toContain("not the felt resistance change");
 });
 
+it("measures shift → ACK through the engine's gate, apart from target → ACK", () => {
+  // The reviewer's sim run: the shift's target waits for the next 250-ms slot.
+  const summary = summarizeTrainerLog([
+    at(0, ACTIVE),
+    ...cycle(300, 0, "success"),
+    at(622, { kind: "shift", direction: "up", source: "keyboard" }),
+    target(656, B),
+    write(814, B),
+    ack(814),
+  ]);
+
+  expect(summary.shiftToAckMs).toEqual({ count: 1, p50Ms: 192, p95Ms: 192, maxMs: 192 });
+  expect(summary.ackLatencyMs).toEqual({ count: 2, p50Ms: 0, p95Ms: 158, maxMs: 158 });
+});
+
+it("pairs each press with the first write carrying a target queued after it", () => {
+  const C = "11 00 00 2c 01 28 33";
+  const D = "11 00 00 90 01 28 33";
+  const E = "11 00 00 f4 01 28 33";
+
+  const summary = summarizeTrainerLog([
+    at(0, { kind: "authority", authority: { kind: "acquiring", step: "neutral" } }),
+    // Before control is active: not counted.
+    shift(0),
+    at(100, ACTIVE),
+    target(1100, A),
+    shift(1150),
+    // A was queued before the press, so this write does not answer it.
+    write(1250, A),
+    ack(1260),
+    target(1280, B),
+    // The first press already has a target, so both presses wait; C replaces B in the slot.
+    shift(1320),
+    target(1340, C),
+    write(1500, C),
+    // 1150 → 380 and 1320 → 210.
+    ack(1530),
+    // Gear limit: no target before the next press, not counted.
+    shift(2000),
+    shift(2100),
+    target(2130, D),
+    write(2130, D),
+    // 2100 → 40.
+    ack(2140),
+    shift(3000),
+    target(3020, E),
+    write(3020, E),
+    // No success, no sample.
+    ack(3030, "failed"),
+  ]);
+
+  expect(summary.shiftToAckMs).toEqual({ count: 3, p50Ms: 210, p95Ms: 380, maxMs: 380 });
+  // Target → ACK in the same log: 1100 → 160, 1280 → 250 (coalesced) and 2130 → 10.
+  expect(summary.ackLatencyMs).toEqual({ count: 3, p50Ms: 160, p95Ms: 250, maxMs: 250 });
+});
+
 it("reads its own JSON export back and rejects anything else", () => {
   const r = rig();
   r.log.record({ kind: "device", name: "Zwift Hub" });
   r.log.record({ kind: "authority", authority: ACTIVE.authority });
+  r.bus.publish({
+    type: "controller.button",
+    tS: 0,
+    button: "shiftUp",
+    pressed: true,
+    source: "keyboard",
+  });
   r.log.record({ kind: "target", command: COMMAND, bytes: A });
   r.log.record({ kind: "write", opCode: 0x11, bytes: A });
   r.clock.advanceS(0.05);
@@ -207,6 +286,7 @@ it("reads its own JSON export back and rejects anything else", () => {
 
   expect(parsed).toEqual({ ok: true, value: exported });
   expect(exported.summary.ackLatencyMs.count).toBe(1);
+  expect(exported.summary.shiftToAckMs).toEqual({ count: 1, p50Ms: 50, p95Ms: 50, maxMs: 50 });
   expect(parseTrainerLogExport("{").ok).toBe(false);
   expect(parseTrainerLogExport(JSON.stringify({ ...exported, format: "other" })).ok).toBe(false);
 });

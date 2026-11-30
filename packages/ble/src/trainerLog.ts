@@ -51,7 +51,9 @@ export interface LatencyStats {
 }
 
 export interface TrainerLogSummary {
-  /** See `note`: Control Point ACK latency, not the felt resistance change. */
+  /** See `note`: shift press to Control Point ACK, through the engine's command gate. */
+  readonly shiftToAckMs: LatencyStats;
+  /** See `note`: queued target to Control Point ACK, not the felt resistance change. */
   readonly ackLatencyMs: LatencyStats;
   readonly timeouts: number;
   /** Authority changes to `failed` (refused enable, error result, write failure, timeout). */
@@ -78,8 +80,8 @@ export interface TrainerLogExport {
 
 const SIMULATION_OP_CODE = 0x11;
 
-const ACK_LATENCY_NOTE =
-  "ackLatencyMs is Control Point ACK latency: from the first target queued while control was active to the trainer's success indication for the 0x11 write carrying it or a newer target. It is not the felt resistance change; read that from the power samples.";
+const LATENCY_NOTE =
+  "shiftToAckMs runs from a shift press to the trainer's success indication for the first 0x11 write carrying a target queued after that press, so it includes the engine's command gate and the 250-ms write slot. A press followed by another press before any target (gear limit, presses cancelling out) is not counted; a last press without its own target pairs with the next target, so check long values against the entries. ackLatencyMs runs from the first queued target to the success indication for the 0x11 write carrying it or a newer target. Both count only while control was active. Both are ACK times, not the felt resistance change; read that from the power samples.";
 
 function nearestRank(sorted: readonly number[], percentile: number): number | null {
   return sorted[Math.max(Math.ceil((percentile / 100) * sorted.length), 1) - 1] ?? null;
@@ -101,51 +103,103 @@ interface PendingTarget {
   readonly bytes: string;
 }
 
+/** A shift press waiting for a 0x11 write that carries any target queued after it. */
+interface WaitingShift {
+  readonly sinceMs: number;
+  readonly targets: Set<string>;
+}
+
+/** The 0x11 write awaiting its indication, with the waits its success ends. */
+interface Inflight {
+  readonly targetSinceMs: number | undefined;
+  readonly shiftSinceMs: readonly number[];
+}
+
 /**
- * Pairs targets with ACKs. A target queued again with the bytes still pending was dropped
- * unwritten (stale cadence or slot), so its wait restarts; a different target keeps the
- * earliest time, which counts coalesced targets conservatively.
+ * Pairs targets and shift presses with ACKs in one pass. A target queued again with the bytes
+ * still pending was dropped unwritten (stale cadence or slot), so its wait restarts; a
+ * different target keeps the earliest time, which counts coalesced targets conservatively.
+ * A shift keeps its press time until a write carries a target queued after the press.
  */
-class AckPairing {
-  readonly latencies: number[] = [];
+class LatencyPairing {
+  readonly targetToAck: number[] = [];
+  readonly shiftToAck: number[] = [];
   private active = false;
   private pending: PendingTarget | undefined;
-  private inflightSinceMs: number | undefined;
+  private shifts: readonly WaitingShift[] = [];
+  private inflight: Inflight | undefined;
+
+  private shift(tMs: number): void {
+    const answered: WaitingShift[] = [];
+
+    // A press that queued no target before this one (gear limit, presses the engine summed to
+    // zero in one tick) changed nothing on its own.
+    for (const shift of this.shifts) if (shift.targets.size > 0) answered.push(shift);
+    answered.push({ sinceMs: tMs, targets: new Set() });
+    this.shifts = answered;
+  }
 
   private queue(tMs: number, bytes: string): void {
     const pending = this.pending;
     const keep = pending !== undefined && pending.bytes !== bytes;
 
     this.pending = { sinceMs: keep ? pending.sinceMs : tMs, bytes };
+
+    for (const shift of this.shifts) shift.targets.add(bytes);
   }
 
   private write(opCode: number, bytes: string): void {
-    const pending = this.pending;
-
-    if (opCode === SIMULATION_OP_CODE && pending?.bytes === bytes) {
-      this.inflightSinceMs = pending.sinceMs;
-      this.pending = undefined;
+    if (opCode !== SIMULATION_OP_CODE) {
+      this.inflight = undefined;
 
       return;
     }
 
-    this.inflightSinceMs = undefined;
+    const pending = this.pending;
+    const carriesPending = pending?.bytes === bytes;
+    const carried: number[] = [];
+    const waiting: WaitingShift[] = [];
+
+    for (const shift of this.shifts) {
+      if (shift.targets.has(bytes)) carried.push(shift.sinceMs);
+      else waiting.push(shift);
+    }
+
+    this.shifts = waiting;
+    this.pending = carriesPending ? undefined : pending;
+    this.inflight = {
+      targetSinceMs: carriesPending ? pending.sinceMs : undefined,
+      shiftSinceMs: carried,
+    };
   }
 
   private result(tMs: number, opCode: number, result: ControlResult): void {
     if (opCode !== SIMULATION_OP_CODE) return;
+    const inflight = this.inflight;
 
-    if (this.inflightSinceMs !== undefined && result === "success")
-      this.latencies.push(tMs - this.inflightSinceMs);
-    this.inflightSinceMs = undefined;
+    this.inflight = undefined;
+
+    if (inflight === undefined || result !== "success") return;
+
+    if (inflight.targetSinceMs !== undefined) this.targetToAck.push(tMs - inflight.targetSinceMs);
+
+    for (const sinceMs of inflight.shiftSinceMs) this.shiftToAck.push(tMs - sinceMs);
   }
 
   observe(entry: TrainerLogEntry): void {
     switch (entry.kind) {
       case "authority":
         this.active = entry.authority.kind === "active";
-        this.pending = this.active ? this.pending : undefined;
-        this.inflightSinceMs = this.active ? this.inflightSinceMs : undefined;
+
+        if (!this.active) {
+          this.pending = undefined;
+          this.shifts = [];
+          this.inflight = undefined;
+        }
+
+        break;
+      case "shift":
+        if (this.active) this.shift(entry.tMs);
         break;
       case "target":
         if (this.active) this.queue(entry.tMs, entry.bytes);
@@ -159,11 +213,10 @@ class AckPairing {
       case "timeout":
       case "writeFailed":
       case "invalidResult":
-        this.inflightSinceMs = undefined;
+        this.inflight = undefined;
         break;
       case "device":
       case "connection":
-      case "shift":
       case "machineStatus":
       case "sample":
         break;
@@ -184,12 +237,13 @@ function count(
 }
 
 export function summarizeTrainerLog(entries: readonly TrainerLogEntry[]): TrainerLogSummary {
-  const pairing = new AckPairing();
+  const pairing = new LatencyPairing();
 
   for (const entry of entries) pairing.observe(entry);
 
   return {
-    ackLatencyMs: latencyStats(pairing.latencies),
+    shiftToAckMs: latencyStats(pairing.shiftToAck),
+    ackLatencyMs: latencyStats(pairing.targetToAck),
     timeouts: count(entries, (entry) => entry.kind === "timeout"),
     failures: count(
       entries,
@@ -203,6 +257,6 @@ export function summarizeTrainerLog(entries: readonly TrainerLogEntry[]): Traine
       entries,
       (entry) => entry.kind === "connection" && entry.status === "reconnecting",
     ),
-    note: ACK_LATENCY_NOTE,
+    note: LATENCY_NOTE,
   };
 }

@@ -82,6 +82,7 @@ const exportSchema = z.object({
   capacity: z.number().int().positive(),
   droppedEntries: countSchema,
   summary: z.object({
+    shiftToAckMs: latencySchema,
     ackLatencyMs: latencySchema,
     timeouts: countSchema,
     failures: countSchema,
