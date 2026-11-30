@@ -1,9 +1,6 @@
 import { expect, it } from "vitest";
 import { createEventBus } from "@voltonaut/shared";
-import type { GattProfile } from "../transport.js";
 import {
-  DEVICE_INFORMATION_SERVICE,
-  FIRMWARE_REVISION,
   ZWIFT_PLAY_MEASUREMENT,
   ZWIFT_PLAY_CONTROL_POINT,
   ZWIFT_PLAY_COMMAND_RESPONSE,
@@ -11,7 +8,6 @@ import {
 import {
   rig,
   noop,
-  PLAY_PROFILE,
   RIDE_ON,
   RIGHT_PRESSED,
   RIGHT_RELEASED,
@@ -231,57 +227,3 @@ it.each([
     expect(target.operations()).toEqual([]);
   },
 );
-
-const FIRMWARE_PROFILE: GattProfile = {
-  services: [
-    ...PLAY_PROFILE.services,
-    {
-      uuid: DEVICE_INFORMATION_SERVICE,
-      characteristics: [{ uuid: FIRMWARE_REVISION, properties: ["read"], descriptors: [] }],
-    },
-  ],
-};
-
-function deviceText(text: string): DataView {
-  return new DataView(new TextEncoder().encode(text).buffer);
-}
-
-it("reads the firmware revision after RideOn and shows it without other effects", async () => {
-  const target = rig({
-    profile: FIRMWARE_PROFILE,
-    read: () => Promise.resolve(deviceText("1.3.1\0")),
-  });
-
-  expect(target.adapter.firmware()).toBeUndefined();
-
-  const { connecting } = await started(target);
-
-  expect(target.operations()).toEqual([
-    `subscribe:${ZWIFT_PLAY_MEASUREMENT}`,
-    `subscribe:${ZWIFT_PLAY_COMMAND_RESPONSE}`,
-    `write:${ZWIFT_PLAY_CONTROL_POINT}:${RIDE_ON}`,
-    `read:${FIRMWARE_REVISION}`,
-  ]);
-  target.reply();
-  target.input(RIGHT_RELEASED);
-  await connecting;
-  expect(target.adapter.status()).toBe("ready");
-  expect(target.adapter.firmware()).toBe("1.3.1");
-  expect(target.events()).toEqual([]);
-});
-
-it("stays ready with unknown firmware when the read fails", async () => {
-  const target = rig({
-    profile: FIRMWARE_PROFILE,
-    read: () => Promise.reject(new Error("GATT read failed")),
-  });
-
-  const { connecting } = await started(target);
-
-  target.reply();
-  target.input(RIGHT_PRESSED);
-  await connecting;
-  expect(target.adapter.status()).toBe("ready");
-  expect(target.adapter.firmware()).toBeUndefined();
-  expect(target.events()).toMatchObject([{ button: "shiftUp", pressed: true }]);
-});

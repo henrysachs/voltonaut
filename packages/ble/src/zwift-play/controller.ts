@@ -119,7 +119,7 @@ function offersFirmwareRead(profile: GattProfile): boolean {
  * Firmware Revision String (0x2A26) for display only; undefined when the profile offers
  * no readable 0x2A26 or the read fails. Never rejects.
  */
-// UNVERIFIED: docs/02-bluetooth.md#firmware-revision-0x2a26 – Play grips offer a readable 0x2A26; no capture holds its value.
+// UNVERIFIED: docs/02-bluetooth.md#firmware-revision-0x2a26 – both Play captures list a readable 0x2A26, but none holds the Play value.
 export async function readFirmwareRevision(
   transport: Readonly<Pick<BleTransport, "read">>,
   profile: GattProfile,

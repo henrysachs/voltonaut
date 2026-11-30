@@ -50,6 +50,7 @@ export class PlaySession {
   private message = "Seite noch unbekannt. Verbindung wird aufgebaut.";
   private readonly stops: Unsubscribe[] = [];
   private completion: Completion | undefined;
+  private profile: GattProfile | undefined;
   private link: ZwiftControllerLink | undefined;
   private written = false;
   private writeCompleted = false;
@@ -63,6 +64,7 @@ export class PlaySession {
   constructor(
     private readonly options: PlaySessionOptions,
     private readonly publish: StatusPublisher,
+    private readonly firmwareRead: () => void,
   ) {}
 
   description(): string {
@@ -205,6 +207,9 @@ export class PlaySession {
       "RideOn bestätigt, Seite noch unbekannt. Eine Taste am gewählten Controller drücken.";
     this.publish("handshaking");
     this.applyInput();
+
+    // UNVERIFIED: docs/02-bluetooth.md#firmware-revision-0x2a26 – no capture reads 0x2A26 after RideOn; that this read leaves button notifications undisturbed is assumed.
+    if (this.active && this.profile !== undefined) void this.recordFirmware(this.profile);
   }
 
   private async observe(uuid: string, receive: (data: ByteReader) => void): Promise<void> {
@@ -251,7 +256,10 @@ export class PlaySession {
   private async recordFirmware(profile: GattProfile): Promise<void> {
     const firmware = await readFirmwareRevision(this.options.transport, profile);
 
-    if (this.active) this.firmwareRevision = firmware;
+    if (!this.active) return;
+
+    this.firmwareRevision = firmware;
+    this.firmwareRead();
   }
 
   async start(selection: DeviceSelection): Promise<void> {
@@ -264,6 +272,7 @@ export class PlaySession {
         throw new Error(link.failure.reason);
       }
 
+      this.profile = profile;
       this.link = link.value;
       this.publish("handshaking");
       await this.observe(ZWIFT_PLAY_MEASUREMENT, (data) => {
@@ -273,11 +282,7 @@ export class PlaySession {
         this.response(data);
       });
       this.assertActive();
-      // handshake() issues RideOn synchronously, so the firmware read queues behind it.
-      const handshake = this.handshake(link.value);
-
-      void this.recordFirmware(profile);
-      await handshake;
+      await this.handshake(link.value);
       this.assertActive();
     } catch (error) {
       if (this.active) {
