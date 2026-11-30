@@ -7,6 +7,10 @@ import { renderTrainerControl } from "./trainerControl.js";
 export interface ConnectableDevice extends DeviceAdapter {
   readonly select: () => Promise<void>;
   readonly description?: () => string;
+  /** Firmware Revision String read from the device; shown under technical details only. */
+  readonly firmware?: () => string | undefined;
+  /** Calls `listener` when a firmware read finishes, so the line repaints without a status change. */
+  readonly onFirmware?: (listener: () => void) => () => void;
   readonly control?: TrainerControlPanel;
 }
 
@@ -35,6 +39,7 @@ interface SlotElements {
   readonly actions: HTMLElement;
   readonly diagnostics: HTMLDetailsElement;
   readonly diagnosticBody: HTMLElement;
+  readonly firmware: HTMLOutputElement;
 }
 
 function deviceButton(label: string): HTMLButtonElement {
@@ -43,6 +48,21 @@ function deviceButton(label: string): HTMLButtonElement {
   node.setAttribute("aria-busy", "false");
 
   return node;
+}
+
+/** Firmware line under the technical details; only devices that read firmware get one. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- The details body is the mutable DOM node this row is appended to.
+function firmwareOutput(slot: ConnectSlot, diagnosticBody: HTMLElement): HTMLOutputElement {
+  const row = document.createElement("p");
+  const output = document.createElement("output");
+
+  output.setAttribute("aria-label", `${slot.label} Firmware`);
+  row.textContent = "Firmware: ";
+  row.append(output);
+
+  if (slot.adapter.firmware !== undefined) diagnosticBody.append(row);
+
+  return output;
 }
 
 function slotElements(slot: ConnectSlot): SlotElements {
@@ -89,6 +109,7 @@ function slotElements(slot: ConnectSlot): SlotElements {
     actions,
     diagnostics,
     diagnosticBody,
+    firmware: firmwareOutput(slot, diagnosticBody),
   };
 }
 
@@ -101,6 +122,7 @@ function renderSlotState(
   elements.status.textContent = STATUS_TEXT[current];
   elements.row.dataset["state"] = current;
   elements.rawStatus.textContent = current;
+  elements.firmware.textContent = slot.adapter.firmware?.() ?? "nicht gelesen";
   elements.description.textContent = slot.adapter.description?.() ?? "";
   elements.description.hidden = elements.description.textContent === "";
   elements.retry.hidden = current !== "error";
@@ -130,6 +152,7 @@ function renderSlot(slot: ConnectSlot, bus: EventBus): HTMLElement {
 
   bindActions(slot, elements, connect);
   bus.subscribe("device.status", update);
+  slot.adapter.onFirmware?.(update);
 
   if (slot.adapter.control !== undefined)
     elements.row.append(renderTrainerControl(slot.adapter.control, elements.diagnosticBody));

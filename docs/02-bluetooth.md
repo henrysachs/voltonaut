@@ -134,6 +134,29 @@ Henrys zweiter Export `ble-2026-11-20T17-05-04.565Z.json` besteht dasselbe Fixtu
 
 Damit ist die bekannte digitale Feldzuordnung für beide konkreten Griffe hardwaregestützt. Spielanbindung, gleichzeitiger Betrieb mit Trainer und Pulsgurt sowie Trainersteuerung bleiben gesonderte Abnahmen.
 
+### Takt der Tastenstatus und Reconnect
+
+Ausgewertet aus beiden Mitschnitten vom 20.11.2026 ([E2-06](specs/E2-06-play-reconnect-shifts.md)):
+
+- Nach der `RideOn`-Antwort kommt kein `0x07`-Zustand, bis sich eine Eingabe ändert (rechts 27 s, links 12 s später). Der Griff meldet seinen Zustand nach dem Verbinden nicht von sich aus.
+- Jedes `0x07`-Paket trägt den ganzen Zustand des Griffs: alle Tasten samt Seitentaste und den Analogwert in Feld 8. Ändert sich irgendeine Eingabe, meldet das Paket auch die Seitentaste neu.
+- Eine gehaltene Seitentaste wiederholt denselben Zustand alle 88–120 ms. Die fünf gemessenen Drücke dauerten 120–210 ms (zwei bis drei Pakete).
+- Nach dem Loslassen folgt derselbe Ruhezustand bis zu zehnmal über rund 0,9 s. Danach ist Stille, solange keine andere Eingabe Pakete auslöst. `0x15` kommt etwa einmal pro Sekunde.
+- Das analoge Paddel des rechten Griffs (Feld 8) löst bei Bewegung laufend Pakete aus: 465 `0x07`-Pakete in 456 s, Median-Abstand 90 ms, nur 9 Lücken über 1 s. Nach dem ersten Seitendruck wiederholte sich der Ruhezustand deshalb nur fünfmal, dann änderte das Paddel die Bytes. Im linken Mitschnitt bleibt Feld 8 bei `0`.
+- **UNVERIFIED:** ob ein gehaltener Zustand ohne andere Eingabe länger als etwa 0,9 s wiederholt wird. Kein Mitschnitt enthält einen so langen Druck.
+
+Folge für den Adapter: Trennt die Verbindung mitten im Druck, ergänzt `stop()` das Loslassen. Die erste „gedrückt“-Meldung nach dem Reconnect zählt als neuer Druck, weil der erste Versuch frühestens 1 s nach dem Trennsignal startet.
+
+**Bekannte Grenze:** Hält der Fahrer eine Seitentaste über die ganze Unterbrechung, meldet das erste Paket nach dem Reconnect sie als gedrückt, und derselbe Druck schaltet ein zweites Mal. Am rechten Griff genügt dafür eine Bewegung des Paddels, an beiden Griffen jede andere Taste. Erkennbar ist das als zusätzlicher Gangsprung ohne neuen Druck, genau wenn der Slot von „Neu verbinden …“ auf „Verbunden“ wechselt. Ein Druck am anderen Griff korrigiert ihn.
+
+### Firmware-Revision `0x2A26`
+
+Der Controller-Adapter liest `0x2A26` aus Device Information `0x180A`, wenn das Profil die Characteristic mit `read` anbietet. Der Read startet einmal pro Verbindung, erst nachdem der Adapter die `RideOn`-Antwort angenommen hat. Seitenbestätigung und Schalten warten nicht auf ihn; ein fehlgeschlagener oder nie beendeter Read lässt beides unverändert (Softwaretest). Der Gerätedialog zeigt den Text unter **Technische Details** als „Firmware: …“, sonst „nicht gelesen“, und aktualisiert die Zeile, sobald der Read fertig ist. Kein Verhalten hängt davon ab, auch nicht die Wahl zwischen `0x07` und `0x23`.
+
+- Belegt am rechten Click-v2-Puck: Der Mitschnitt vom 27.11.2026 enthält `31 2e 32 2e 30`, `readFirmwareRevision` dekodiert das zu `1.2.0`.
+- **UNVERIFIED:** Inhalt bei Henrys Play-Griffen. Beide Profile bieten ein lesbares `0x2A26`, kein Mitschnitt enthält einen Wert.
+- **UNVERIFIED:** dass ein Read direkt nach `RideOn` die Tastenmeldungen der Griffe nicht stört oder verzögert, und dass ein beim Trennen noch offener Read den nächsten Verbindungsversuch nicht aufhält. Kein Mitschnitt liest `0x2A26` nach `RideOn`; im Click-v2-Mitschnitt lag der Read 25 s davor. Bei der ersten Hardwarefahrt prüfen: Erscheint „Firmware: …“, und schaltet der erste Druck nach dem Verbinden sofort?
+
 ### Tasten (laut Zwift-Support / Doku-Zusammenstellungen)
 
 - Links: Steuerkreuz, analoges Paddel (ZL, orange), Seitentaste **LS**.

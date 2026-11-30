@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createEventBus, type ConnectionStatus } from "@voltonaut/shared";
-import { createTestDocument, type TestNodeView } from "../../testdata/dom.js";
+import { createTestDocument, type TestElement, type TestNodeView } from "../../testdata/dom.js";
 import { mountConnectDialog, type ConnectableDevice } from "./dialog.js";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -171,4 +171,98 @@ it("shows unconfirmed side, actionable adapter details and allows cancelling han
     status: "error",
   });
   expect(document.find("Falscher Griff: rechts erkannt. Gerät wählen.")).toBeDefined();
+});
+
+function readyDevice(kind: "trainer" | "controller", id: string): ConnectableDevice {
+  return {
+    kind,
+    id,
+    status: () => "ready",
+    connect: () => Promise.resolve(),
+    select: () => Promise.resolve(),
+    disconnect: () => Promise.resolve(),
+  };
+}
+
+function required<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("Missing element");
+
+  return value;
+}
+
+it("shows a controller's firmware under technical details and no row for other devices", () => {
+  const document = createTestDocument();
+  const bus = createEventBus();
+  let firmware: string | undefined;
+
+  const firmwareOutput = (label: string) =>
+    required(
+      document.created.find(
+        (element: Readonly<Pick<TestElement, "getAttribute">>) =>
+          element.getAttribute("aria-label") === `${label} Firmware`,
+      ),
+    );
+
+  vi.stubGlobal("document", document);
+  mountConnectDialog(
+    [
+      { label: "Trainer", adapter: readyDevice("trainer", "trainer") },
+      {
+        label: "Rechter Controller",
+        adapter: { ...readyDevice("controller", "play-right"), firmware: () => firmware },
+      },
+    ],
+    bus,
+  );
+
+  expect(firmwareOutput("Rechter Controller").textContent).toBe("nicht gelesen");
+  firmware = "1.2.0";
+  bus.publish({
+    type: "device.status",
+    tS: 1,
+    kind: "controller",
+    id: "play-right",
+    status: "ready",
+  });
+  expect(firmwareOutput("Rechter Controller").textContent).toBe("1.2.0");
+  expect(document.body.contains(firmwareOutput("Rechter Controller"))).toBe(true);
+  expect(document.body.contains(firmwareOutput("Trainer"))).toBe(false);
+});
+
+it("repaints the firmware line when a late read finishes without a status change", () => {
+  const document = createTestDocument();
+  const bus = createEventBus();
+  let firmware: string | undefined;
+  let firmwareRead: (() => void) | undefined;
+
+  vi.stubGlobal("document", document);
+  mountConnectDialog(
+    [
+      {
+        label: "Rechter Controller",
+        adapter: {
+          ...readyDevice("controller", "play-right"),
+          firmware: () => firmware,
+          onFirmware: (listener) => {
+            firmwareRead = listener;
+
+            return () => {};
+          },
+        },
+      },
+    ],
+    bus,
+  );
+
+  const output = required(
+    document.created.find(
+      (element: Readonly<Pick<TestElement, "getAttribute">>) =>
+        element.getAttribute("aria-label") === "Rechter Controller Firmware",
+    ),
+  );
+
+  expect(output.textContent).toBe("nicht gelesen");
+  firmware = "1.3.1";
+  required(firmwareRead)();
+  expect(output.textContent).toBe("1.3.1");
 });
