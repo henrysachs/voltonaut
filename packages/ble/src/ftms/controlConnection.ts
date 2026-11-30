@@ -1,4 +1,6 @@
 import type { DeviceEvent, EventBus } from "@voltonaut/shared";
+import { IsolatedTrainerLog } from "../isolatedTrainerLog.js";
+import type { TrainerLogSink } from "../trainerLog.js";
 import type { GattProfile } from "../transport.js";
 import {
   FITNESS_MACHINE_CONTROL_POINT,
@@ -28,6 +30,11 @@ function properties(profile: GattProfile, uuid: string): readonly string[] {
   );
 }
 
+/** What the adapter hands in: any sink, isolated here once for every trainer fact. */
+export type FtmsControlOptions = Omit<ControlOptions, "log"> & {
+  readonly log?: TrainerLogSink | undefined;
+};
+
 /**
  * Adapter-owned handle: GATT generation and parsed samples come from the trainer adapter
  * itself. Not exported from the package; consumers only see TrainerControl.
@@ -38,9 +45,13 @@ export interface FtmsControlConnection extends TrainerControl {
   /** The single path for parsed trainer samples: feeds control cadence, then the bus. */
   readonly publishData: (event: TrainerDataEvent) => void;
   readonly dispose: () => void;
+  /** The one isolated log for control facts; the adapter records the device name through it. */
+  readonly log: IsolatedTrainerLog;
 }
 
 class FtmsControl implements FtmsControlConnection {
+  readonly log: IsolatedTrainerLog;
+  private readonly options: ControlOptions;
   private session: FtmsControlSession | undefined;
   /** Latest engine target. The engine emits only changes, so it holds until replaced. */
   private engineTarget: SimulationCommand | undefined;
@@ -50,9 +61,12 @@ class FtmsControl implements FtmsControlConnection {
   private readonly listeners = new Set<() => void>();
 
   constructor(
-    private readonly options: ControlOptions,
+    options: FtmsControlOptions,
     private readonly bus: EventBus,
-  ) {}
+  ) {
+    this.log = new IsolatedTrainerLog(options.log);
+    this.options = { ...options, log: this.log };
+  }
 
   private changed(): void {
     for (const listener of this.listeners) listener();
@@ -158,6 +172,9 @@ class FtmsControl implements FtmsControlConnection {
   }
 }
 
-export function createFtmsControl(options: ControlOptions, bus: EventBus): FtmsControlConnection {
+export function createFtmsControl(
+  options: FtmsControlOptions,
+  bus: EventBus,
+): FtmsControlConnection {
   return new FtmsControl(options, bus);
 }

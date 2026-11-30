@@ -2,6 +2,7 @@ import { createEventBus } from "@voltonaut/shared";
 import { bytesToDataView, type ReadOnlyBytes } from "../bytes.js";
 import { createManualClock } from "../sim/clock.js";
 import { createManualTicker } from "../sim/tick.js";
+import { createTrainerLog, type TrainerLog } from "../trainerLogRecorder.js";
 import type { GattWriteMode, GattProperty, NotificationListener } from "../transport.js";
 import {
   FITNESS_MACHINE_CONTROL_POINT,
@@ -50,8 +51,16 @@ export class ControlTestRig {
   private writeDelay: Promise<void> = Promise.resolve();
   readonly bus = createEventBus();
   readonly control: FtmsControlConnection;
+  /** Present only for a rig built with a `recorder`; the same bus and clock feed it. */
+  readonly log: TrainerLog | undefined;
+  /** How often a `throwing` sink threw. */
+  thrown = 0;
 
-  constructor(clockScale = 1) {
+  /**
+   * `log`: none, a trainer log on the rig's bus and clock (`capacity` entries), or a sink whose
+   * record() always throws. Either reaches control as a raw sink, as from the adapter.
+   */
+  constructor(clockScale = 1, log: "none" | "recorder" | "throwing" = "none", capacity?: number) {
     const transport: ControlTransport = {
       subscribe: (ref, listener) => {
         this.listeners.set(ref.characteristicUuid, listener);
@@ -64,8 +73,28 @@ export class ControlTestRig {
       write: (_ref, bytes, mode) => this.write(bytes, mode),
     };
 
+    this.log =
+      log === "recorder"
+        ? createTrainerLog({
+            clock: this.clock,
+            wallClockMs: () => 0,
+            bus: this.bus,
+            ...(capacity !== undefined && { capacity }),
+          })
+        : undefined;
+
+    const sink =
+      log === "throwing"
+        ? {
+            record: () => {
+              this.thrown += 1;
+              throw new Error("log sink down");
+            },
+          }
+        : this.log;
+
     this.control = createFtmsControl(
-      { clock: this.clock, ticker: this.ticker, clockScale, transport },
+      { clock: this.clock, ticker: this.ticker, clockScale, transport, log: sink },
       this.bus,
     );
     this.attach();

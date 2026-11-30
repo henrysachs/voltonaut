@@ -41,6 +41,8 @@ export interface TrainerAdapterOptions {
   /** Ride clock scale, fixed for the adapter's lifetime; control requires exactly 1. */
   readonly clockScale: number;
   readonly id?: string;
+  /** Test-ride log; receives the device name and every control fact, isolated from both. */
+  readonly log?: Parameters<typeof createFtmsControl>[0]["log"];
 }
 
 export type TrainerProtocol = "ftms" | "cps" | "none";
@@ -228,6 +230,7 @@ export function createTrainerAdapter(options: TrainerAdapterOptions): TrainerAda
     state.protocol.set("none");
 
     const profile = await transport.connect(SCAN, selection);
+    control.log.record({ kind: "device", name: transport.deviceName() });
     publish("handshaking");
     signal.throwIfAborted();
     await selectSession(state, profile, signal);

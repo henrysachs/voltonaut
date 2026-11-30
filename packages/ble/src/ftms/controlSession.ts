@@ -1,5 +1,6 @@
-import { readOnlyBytes } from "../bytes.js";
+import { readOnlyBytes, toHex } from "../bytes.js";
 import type { Unsubscribe } from "../sim/tick.js";
+import type { TrainerAuthority } from "./authority.js";
 import {
   encodeSimulation,
   NEUTRAL_SIMULATION,
@@ -11,7 +12,6 @@ import {
   SIM_INTERVAL_S,
   FRESH_S,
   type ControlOptions,
-  type TrainerAuthority,
   type TrainerControlView,
 } from "./controlState.js";
 
@@ -70,6 +70,7 @@ export class FtmsControlSession {
 
   private publish(authority: TrainerAuthority): void {
     this.authority = authority;
+    this.options.log.record({ kind: "authority", authority });
     this.changed();
   }
 
@@ -133,6 +134,11 @@ export class FtmsControlSession {
 
     this.target = encoded.value.command;
     this.latest = { encoded: encoded.value, tS: this.options.clock.nowS() };
+    this.options.log.record({
+      kind: "target",
+      command: encoded.value.command,
+      bytes: toHex(encoded.value.bytes),
+    });
     this.changed();
     this.flush();
   }
@@ -212,6 +218,7 @@ export class FtmsControlSession {
       (reason, lost) => {
         this.fail(reason, lost);
       },
+      this.options.log,
     );
 
     this.procedure = procedure;

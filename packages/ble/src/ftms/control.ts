@@ -2,7 +2,6 @@
 export type {
   TrainerControl,
   TrainerControlPanel,
-  TrainerAuthority,
   TrainerControlView,
   TrainerEngineUpdate,
 } from "./controlState.js";

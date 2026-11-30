@@ -10,6 +10,8 @@ export * from "./fixtureSchema.js";
 
 export * from "./ftms/adapter.js";
 
+export * from "./ftms/authority.js";
+
 export * from "./ftms/control.js";
 
 export * from "./ftms/controlCodec.js";
@@ -47,6 +49,12 @@ export * from "./labProfile.js";
 export * from "./reconnect.js";
 
 export * from "./simDevices.js";
+
+export * from "./trainerLog.js";
+
+export * from "./trainerLogParse.js";
+
+export * from "./trainerLogRecorder.js";
 
 export * from "./replay/ReplayTransport.js";
 
