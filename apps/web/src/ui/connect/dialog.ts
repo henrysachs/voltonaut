@@ -9,6 +9,8 @@ export interface ConnectableDevice extends DeviceAdapter {
   readonly description?: () => string;
   /** Firmware Revision String read from the device; shown under technical details only. */
   readonly firmware?: () => string | undefined;
+  /** Calls `listener` when a firmware read finishes, so the line repaints without a status change. */
+  readonly onFirmware?: (listener: () => void) => () => void;
   readonly control?: TrainerControlPanel;
 }
 
@@ -150,6 +152,7 @@ function renderSlot(slot: ConnectSlot, bus: EventBus): HTMLElement {
 
   bindActions(slot, elements, connect);
   bus.subscribe("device.status", update);
+  slot.adapter.onFirmware?.(update);
 
   if (slot.adapter.control !== undefined)
     elements.row.append(renderTrainerControl(slot.adapter.control, elements.diagnosticBody));

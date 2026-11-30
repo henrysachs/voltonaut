@@ -228,3 +228,41 @@ it("shows a controller's firmware under technical details and no row for other d
   expect(document.body.contains(firmwareOutput("Rechter Controller"))).toBe(true);
   expect(document.body.contains(firmwareOutput("Trainer"))).toBe(false);
 });
+
+it("repaints the firmware line when a late read finishes without a status change", () => {
+  const document = createTestDocument();
+  const bus = createEventBus();
+  let firmware: string | undefined;
+  let firmwareRead: (() => void) | undefined;
+
+  vi.stubGlobal("document", document);
+  mountConnectDialog(
+    [
+      {
+        label: "Rechter Controller",
+        adapter: {
+          ...readyDevice("controller", "play-right"),
+          firmware: () => firmware,
+          onFirmware: (listener) => {
+            firmwareRead = listener;
+
+            return () => {};
+          },
+        },
+      },
+    ],
+    bus,
+  );
+
+  const output = required(
+    document.created.find(
+      (element: Readonly<Pick<TestElement, "getAttribute">>) =>
+        element.getAttribute("aria-label") === "Rechter Controller Firmware",
+    ),
+  );
+
+  expect(output.textContent).toBe("nicht gelesen");
+  firmware = "1.3.1";
+  required(firmwareRead)();
+  expect(output.textContent).toBe("1.3.1");
+});
