@@ -6,6 +6,7 @@ import { DressingGroup, type Drawable, type Footing } from "../dressing-group.js
 import { heightAt, type Heightfield } from "../heightfield.js";
 import { regionDressings } from "../region-dressing.js";
 import { renderWorldOf } from "../render-world.js";
+import { roadBands, roadMisfit, type RoadBands } from "./roadBandGap.js";
 import { planWorldLandscape } from "../world-landscape.js";
 
 /**
@@ -36,6 +37,8 @@ export interface GroundReport {
   readonly floating: readonly string[];
   readonly swallowed: readonly string[];
   readonly wet: readonly string[];
+  /** Road-footed corners off the shoulder band, or above it by more than the overlay tolerance. */
+  readonly offRoad: readonly string[];
 }
 
 interface Placed {
@@ -211,12 +214,37 @@ function lightsOf(groups: readonly DressingGroup[]): readonly string[] {
   return lights;
 }
 
+/** First corner of each road instance that leaves the band or floats above it, with the reason. */
+function offRoadOf(parts: readonly Placed[], roads: RoadBands): readonly string[] {
+  return parts.flatMap(({ part, footing, path }) => {
+    if (footing?.kind !== "road" || !isDrawable(part)) return [];
+
+    return instancesOf(part, path).flatMap(({ label, matrix, local }) => {
+      const corners = Array.from({ length: local.all.length / 3 }, (_, index) => {
+        const [x, z] = worldXz(matrix, local.all, index * 3);
+
+        return [x, worldY(matrix, local.all, index * 3), z] as const;
+      });
+
+      const misfit = roadMisfit(corners, roads);
+
+      return misfit === undefined ? [] : [`${label} ${misfit}`];
+    });
+  });
+}
+
 /**
  * The ground invariant of one dressing: every standing instance's base corners rest on the drawn
  * terrain within FLOAT_TOLERANCE_M, the terrain under its centre stays below its own midpoint, and
- * no base corner or centre stands in drawn water.
+ * no base corner or centre stands in drawn water. Road overlays keep every corner on the drawn
+ * shoulder band of one road in `roads`, never below it and at most ROAD_OVERLAY_TOLERANCE_M above it; only
+ * water is exempt.
  */
-export function groundReport(groups: readonly DressingGroup[], field: Heightfield): GroundReport {
+export function groundReport(
+  groups: readonly DressingGroup[],
+  field: Heightfield,
+  roads: RoadBands,
+): GroundReport {
   const parts = groups.flatMap((group) => {
     group.updateMatrixWorld(true);
 
@@ -243,6 +271,7 @@ export function groundReport(groups: readonly DressingGroup[], field: Heightfiel
     wet: contacts.flatMap(({ instance, wetM }) =>
       wetM === undefined ? [] : [`${instance.label} ${wetM.toFixed(2)} m deep`],
     ),
+    offRoad: offRoadOf(parts, roads),
   };
 }
 
@@ -250,6 +279,8 @@ export function groundReport(groups: readonly DressingGroup[], field: Heightfiel
 export interface WorldDressing {
   readonly groups: readonly DressingGroup[];
   readonly terrain: Heightfield;
+  /** The drawn shoulder band of every road in the world. */
+  readonly roads: RoadBands;
 }
 
 export function worldDressing(world: World): WorldDressing {
@@ -259,5 +290,6 @@ export function worldDressing(world: World): WorldDressing {
   return {
     groups: regionDressings(view, landscape.plans).map((dressing) => dressing.group),
     terrain: landscape.terrain,
+    roads: roadBands(view.roads),
   };
 }
