@@ -1,5 +1,7 @@
 import { itemsNear } from "../cell-grid.js";
-import { barycentric, planeHeight, type BandIndex } from "../road-band.js";
+import type { EngineRoute } from "@voltonaut/engine";
+
+import { barycentric, createBandIndex, planeHeight, type BandIndex } from "../road-band.js";
 import { ROAD_LIFT_M } from "../road-plan.js";
 
 /**
@@ -67,4 +69,66 @@ export function bandMisfitNear(
     gapM < ROAD_OVERLAY_FLOOR_M ? ROAD_OVERLAY_FLOOR_M - gapM : gapM - ROAD_OVERLAY_TOLERANCE_M;
 
   return gaps.reduce((best, gapM) => (misfit(gapM) < misfit(best) ? gapM : best));
+}
+
+/** One band index per road, so an overlay can be held to a single road level. */
+export type RoadBands = readonly BandIndex[];
+
+export function roadBands(routes: readonly EngineRoute[]): RoadBands {
+  return routes.map((route) => createBandIndex([route]));
+}
+
+interface Misfit {
+  readonly sizeM: number;
+  readonly reason: string;
+}
+
+/** The worst corner of `corners` against one road's band, or undefined when all fit. */
+function worstMisfit(
+  road: BandIndex,
+  corners: readonly (readonly [number, number, number])[],
+): Misfit | undefined {
+  let worst: Misfit | undefined;
+
+  for (const [x, y, z] of corners) {
+    const gapM = bandMisfitNear(road, x, z, y);
+
+    const misfit: Misfit | undefined =
+      gapM === undefined
+        ? { sizeM: Number.POSITIVE_INFINITY, reason: "off the road band" }
+        : gapM > ROAD_OVERLAY_TOLERANCE_M
+          ? {
+              sizeM: gapM - ROAD_OVERLAY_TOLERANCE_M,
+              reason: `+${gapM.toFixed(3)} m above the road`,
+            }
+          : gapM < ROAD_OVERLAY_FLOOR_M
+            ? { sizeM: ROAD_OVERLAY_FLOOR_M - gapM, reason: `${gapM.toFixed(3)} m below the road` }
+            : undefined;
+
+    if (misfit !== undefined && (worst === undefined || misfit.sizeM > worst.sizeM)) worst = misfit;
+  }
+
+  return worst;
+}
+
+/**
+ * Why a road overlay does not sit on the road, or undefined when it does. All its corners have to
+ * fit the band of one and the same road: a part may not span two stacked levels by resting its
+ * bottom on one road and its top on another. Reports the road it misses least.
+ */
+export function roadMisfit(
+  corners: readonly (readonly [number, number, number])[],
+  roads: RoadBands,
+): string | undefined {
+  let best: Misfit | undefined;
+
+  for (const road of roads) {
+    const misfit = worstMisfit(road, corners);
+
+    if (misfit === undefined) return undefined;
+
+    if (best === undefined || misfit.sizeM < best.sizeM) best = misfit;
+  }
+
+  return best?.reason ?? "off the road band";
 }

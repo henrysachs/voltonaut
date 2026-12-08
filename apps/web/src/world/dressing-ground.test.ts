@@ -7,8 +7,8 @@ import { DressingGroup, ROAD, STANDS, WATER } from "./dressing-group.js";
 import { heightAt } from "./heightfield.js";
 import { createLandscapePlan } from "./landscape-plan.js";
 import { createLake } from "./lake.js";
-import { createBandIndex } from "./road-band.js";
 import { ROAD_LIFT_M } from "./road-plan.js";
+import { roadBands } from "./testdata/roadBandGap.js";
 import {
   FLOAT_TOLERANCE_M,
   groundReport,
@@ -80,7 +80,7 @@ describe.each(WORLDS.map((world) => [world.id, world] as const))(
 
 const probePlan = createLandscapePlan(createRoute(TEST_LOOP));
 const probeGround = TEST_LOOP.centerline[0] ?? { x: 0, z: 0 };
-const probeRoads = createBandIndex([probePlan.route]);
+const probeRoads = roadBands([probePlan.route]);
 
 /** A 2 m post whose base sits `liftM` above the drawn terrain at (x, z). */
 function post(liftM: number, x = probeGround.x, z = probeGround.z): THREE.Mesh {
@@ -167,7 +167,7 @@ const upperRoad: EngineRoute = createRoute({
   })),
 });
 
-const stackedRoads = createBandIndex([probePlan.route, upperRoad]);
+const stackedRoads = roadBands([probePlan.route, upperRoad]);
 
 describe("the road footing check (#197)", () => {
   it("accepts an overlay just above the asphalt", () => {
@@ -190,6 +190,16 @@ describe("the road footing check (#197)", () => {
     expect(overlayReport(overlay(5.02), stackedRoads)).toEqual([]);
     expect(overlayReport(overlay(3), stackedRoads)).toHaveLength(1);
     expect(overlayReport(overlay(2), stackedRoads)).toHaveLength(1);
+  });
+
+  it("flags a part reaching from one stacked road up to the other", () => {
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(1, 5, 1));
+    const road = probePlan.route.worldPos(0);
+
+    // Bottom 2 cm over the lower asphalt, top 2 cm over the upper one.
+    tower.position.set(road.x, road.y + ROAD_LIFT_M + 0.02 + 2.5, road.z);
+
+    expect(overlayReport(tower, stackedRoads)).toHaveLength(1);
   });
 });
 /* oxlint-enable typescript/prefer-readonly-parameter-types */
