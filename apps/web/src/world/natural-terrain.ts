@@ -1,3 +1,4 @@
+import { createCellGrid, itemsNear, type CellGrid } from "./cell-grid.js";
 import type { RoadLine } from "./road-corridor.js";
 
 /** Spacing of the smooth base lattice; base heights are bilinear between its points. */
@@ -40,16 +41,36 @@ function baseSamples(lines: readonly RoadLine[]): readonly BaseSample[] {
   );
 }
 
-function weightedHeight(
-  samples: readonly BaseSample[],
-  meanM: number,
-  x: number,
-  z: number,
-): number {
+/** The road samples bucketed by position, so a lattice point visits only those in reach. */
+interface SampleIndex {
+  readonly samples: readonly BaseSample[];
+  readonly grid: CellGrid | undefined;
+}
+
+function indexSamples(samples: readonly BaseSample[]): SampleIndex {
+  const boxes = samples.map(({ x, z }) => ({ minX: x, maxX: x, minZ: z, maxZ: z }));
+
+  return { samples, grid: samples.length === 0 ? undefined : createCellGrid(boxes, BASE_REACH_M) };
+}
+
+/**
+ * Samples at BASE_REACH_M or farther weigh exactly zero, so skipping them changes nothing. The
+ * rest are summed in their original order, which keeps every height bit for bit.
+ */
+function weightedHeight(index: SampleIndex, meanM: number, x: number, z: number): number {
   let weighted = MEAN_WEIGHT * meanM;
   let total = MEAN_WEIGHT;
 
-  for (const sample of samples) {
+  const near =
+    index.grid === undefined
+      ? []
+      : itemsNear(index.grid, x, z, BASE_REACH_M).toSorted((a, b) => a - b);
+
+  for (const item of near) {
+    const sample = index.samples[item];
+
+    if (sample === undefined) continue;
+
     const distanceSq = (sample.x - x) ** 2 + (sample.z - z) ** 2;
     const reach = Math.max(0, 1 - distanceSq / BASE_REACH_M ** 2);
     const weight = reach ** 2 / (distanceSq + BASE_SOFTENING_M ** 2) ** 2;
@@ -71,13 +92,14 @@ export function createBaseLattice(lines: readonly RoadLine[], extent: FieldExten
   const columns = Math.round(extent.widthM / BASE_SPACING_M);
   const rows = Math.round(extent.depthM / BASE_SPACING_M);
   const heightsM: number[] = [];
+  const index = indexSamples(samples);
 
   for (let row = 0; row <= rows; row += 1) {
     for (let column = 0; column <= columns; column += 1) {
       const x = extent.originX + column * BASE_SPACING_M;
       const z = extent.originZ + row * BASE_SPACING_M;
 
-      heightsM.push(weightedHeight(samples, meanM, x, z));
+      heightsM.push(weightedHeight(index, meanM, x, z));
     }
   }
 
