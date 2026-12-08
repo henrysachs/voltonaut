@@ -31,6 +31,9 @@ test("keeps input live while the renderer loads", async ({ page }, testInfo) => 
     .poll(async () => Number(await debug.getAttribute("data-triangles")))
     .toBeGreaterThan(80_000);
   await expect(debug).toHaveAttribute("data-frame-stage", "after-render-task");
+  // The rider body joins one frame after the first draw (spec E4-10): its own default window,
+  // so a rider that shows up only much later fails here, not silently in a look test (#197).
+  await expect(debug).toHaveAttribute("data-look", /"jerseyId"/u);
   await expect(canvas).toHaveAttribute("data-transfer-count", "1");
   await expect(canvas).toHaveAttribute("aria-busy", "false");
   await expect(world.getByRole("status", { name: "", exact: true })).toHaveCount(0);
