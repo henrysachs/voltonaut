@@ -11,9 +11,9 @@ import { ROAD_LIFT_M } from "../road-plan.js";
 export const ROAD_OVERLAY_TOLERANCE_M = ROAD_LIFT_M + 0.03;
 
 /**
- * A road overlay may not sink below the drawn band at all: under the asphalt it is hidden, and
- * at a grade separation a part hovering between two roads would otherwise pass against the upper
- * one with a negative gap.
+ * A road overlay may not sink below the drawn shoulder band (route height, 2.5 cm under the
+ * asphalt top): at a grade separation a part hovering between two roads would otherwise pass
+ * against the upper one with a negative gap.
  */
 export const ROAD_OVERLAY_FLOOR_M = 0;
 
@@ -71,7 +71,11 @@ export function bandMisfitNear(
   return gaps.reduce((best, gapM) => (misfit(gapM) < misfit(best) ? gapM : best));
 }
 
-/** One band index per road, so an overlay can be held to a single road level. */
+/**
+ * One band index per road, so an overlay can be held to a single road level. Known limits: a
+ * route crossing over itself shares one index (no world road does today), and only corners are
+ * checked, not the faces between them.
+ */
 export type RoadBands = readonly BandIndex[];
 
 export function roadBands(routes: readonly EngineRoute[]): RoadBands {
