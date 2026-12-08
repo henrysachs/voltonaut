@@ -106,3 +106,17 @@ test("the voltonaut tour keeps its budget with the night bloom on", async ({ pag
   await shoot(page, testInfo, "voltonaut-tour-night", TOUR_BUDGET);
   expect(errors).toEqual([]);
 });
+
+test("the chosen render quality reaches the scene: Low draws the night without bloom", async ({
+  page,
+}) => {
+  const medium = await startRide(page, "&route=night-city&time=21:00");
+
+  await rideTo(medium, 5);
+  await expect.poll(() => diagnostic(medium, "bloom")).toBeGreaterThan(0);
+
+  const low = await startRide(page, "&route=night-city&time=21:00&quality=low");
+
+  await rideTo(low, 5);
+  await expect(low).toHaveAttribute("data-bloom", "0");
+});

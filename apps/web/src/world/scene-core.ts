@@ -14,10 +14,18 @@ import {
   peakBloom,
   QUALITY_SETTINGS,
   type FramePresenter,
+  type QualityLevel,
 } from "./scheduler.js";
 
 /** The world the landscape draws (render-world.ts), named through its one consumer. */
 type RenderWorld = Parameters<typeof createLandscapeSystem>[0];
+
+/** Rider wheel, starting atmosphere and the chosen render quality of one scene. */
+export interface SceneSetup {
+  readonly wheelCircM: number;
+  readonly environment: Readonly<EnvironmentSettings>;
+  readonly quality: Exclude<QualityLevel, "ultra">;
+}
 
 export interface SceneCore {
   readonly render: (snapshot: Readonly<RideSnapshot>, nowMs: number) => SceneDiagnostics;
@@ -44,20 +52,21 @@ class ThreeSceneCore implements SceneCore {
   private readonly scheduler;
   private readonly presenter: FramePresenter;
   private disposed = false;
+  private readonly quality: SceneSetup["quality"];
 
   constructor(
     // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- Three's native renderer is mutable and exclusively owned here.
     private readonly renderer: THREE.WebGLRenderer,
     route: EngineRoute,
     world: RenderWorld,
-    wheelCircM: number,
-    environment: Readonly<EnvironmentSettings>,
+    { wheelCircM, environment, quality }: SceneSetup,
   ) {
+    this.quality = quality;
     this.rider = createRider(wheelCircM);
     this.sampler = createFrameSampler(environment);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.shadowMap.enabled = QUALITY_SETTINGS.medium.shadows;
+    renderer.shadowMap.enabled = QUALITY_SETTINGS[quality].shadows;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     // Bloom renders several passes per frame; diagnostics count all of them (reset in render).
     renderer.info.autoReset = false;
@@ -65,7 +74,7 @@ class ThreeSceneCore implements SceneCore {
       renderer,
       this.scene,
       this.camera,
-      QUALITY_SETTINGS.medium.bloom ? peakBloom(world.regions.map((region) => region.biome)) : 0,
+      QUALITY_SETTINGS[quality].bloom ? peakBloom(world.regions.map((region) => region.biome)) : 0,
     );
     this.scheduler = createScheduler(
       [
@@ -77,7 +86,7 @@ class ThreeSceneCore implements SceneCore {
       ],
       { scene: this.scene, route },
     );
-    this.scheduler.setQuality("medium");
+    this.scheduler.setQuality(quality);
   }
 
   readonly render = (snapshot: Readonly<RideSnapshot>, nowMs: number): SceneDiagnostics => {
@@ -85,7 +94,7 @@ class ThreeSceneCore implements SceneCore {
 
     this.scheduler.update(frame);
     this.renderer.info.reset();
-    this.presenter.render(frame.env);
+    const bloom = this.presenter.render(frame.env);
 
     return {
       calls: this.renderer.info.render.calls,
@@ -107,12 +116,13 @@ class ThreeSceneCore implements SceneCore {
       heightPx: this.renderer.domElement.height,
       billboardsInView: billboardsInView(this.scene, this.camera),
       look: this.rider.look(),
+      bloom,
     };
   };
 
   readonly resize = (viewport: RenderViewport): void => {
     this.renderer.setPixelRatio(
-      Math.min(viewport.devicePixelRatio, QUALITY_SETTINGS.medium.pixelRatio),
+      Math.min(viewport.devicePixelRatio, QUALITY_SETTINGS[this.quality].pixelRatio),
     );
     this.renderer.setSize(viewport.widthCssPx, viewport.heightCssPx, false);
     this.presenter.setSize(viewport.widthCssPx, viewport.heightCssPx);
@@ -146,8 +156,7 @@ export function createSceneCore(
   renderer: THREE.WebGLRenderer,
   route: EngineRoute,
   world: RenderWorld,
-  wheelCircM: number,
-  environment: Readonly<EnvironmentSettings>,
+  setup: SceneSetup,
 ): SceneCore {
-  return new ThreeSceneCore(renderer, route, world, wheelCircM, environment);
+  return new ThreeSceneCore(renderer, route, world, setup);
 }

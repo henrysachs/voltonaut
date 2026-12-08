@@ -31,8 +31,8 @@ export function peakBloom(biomes: readonly Biome[]): number {
 }
 
 export interface FramePresenter {
-  /** Draws the frame, with bloom scaled by how dark it is. */
-  readonly render: (env: Readonly<Pick<EnvironmentState, "sunDirection">>) => void;
+  /** Draws the frame, with bloom scaled by how dark it is; returns the bloom strength used. */
+  readonly render: (env: Readonly<Pick<EnvironmentState, "sunDirection">>) => number;
   readonly setSize: (widthCssPx: number, heightCssPx: number) => void;
   readonly dispose: () => void;
 }
@@ -91,12 +91,14 @@ export function createFramePresenter(
       if (strength <= 0) {
         renderer.render(scene, camera);
 
-        return;
+        return 0;
       }
 
       chain ??= createChain(renderer, scene, camera);
       chain.bloom.strength = strength;
       chain.composer.render();
+
+      return strength;
     },
     setSize(widthCssPx, heightCssPx) {
       chain?.composer.setPixelRatio(renderer.getPixelRatio());

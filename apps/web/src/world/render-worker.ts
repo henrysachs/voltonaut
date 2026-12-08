@@ -34,7 +34,11 @@ function initialize(
   };
 
   try {
-    core = createSceneCore(renderer, route, world, command.wheelCircM, command.environment);
+    core = createSceneCore(renderer, route, world, {
+      wheelCircM: command.wheelCircM,
+      environment: command.environment,
+      quality: command.quality,
+    });
     core.resize(command.viewport);
     command.canvas.addEventListener("webglcontextlost", onLost);
     const owned = core;

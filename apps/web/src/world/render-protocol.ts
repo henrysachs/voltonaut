@@ -3,6 +3,7 @@ import type { AvatarConfig } from "@voltonaut/shared";
 
 import type { CameraMode } from "./camera.js";
 import type { EnvironmentSettings, WeatherKind } from "./environment.js";
+import type { RenderQuality } from "./renderQuality.js";
 
 export interface RenderViewport {
   readonly widthCssPx: number;
@@ -46,6 +47,8 @@ export interface SceneDiagnostics {
   readonly billboardsInView: { readonly left: number; readonly right: number };
   /** The rider's equipment as worn in the scene (spec E7-05 AK8); none before the rider is shown. */
   readonly look: AvatarConfig | undefined;
+  /** Bloom strength of the frame; 0 by day, on Low and without a glowing biome (ADR-035). */
+  readonly bloom: number;
 }
 
 export type RenderControl =
@@ -67,6 +70,7 @@ export type RenderCommand =
       readonly routeId: string;
       readonly wheelCircM: number;
       readonly environment: EnvironmentSettings;
+      readonly quality: RenderQuality;
       readonly viewport: RenderViewport;
     };
 

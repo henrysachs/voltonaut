@@ -56,6 +56,7 @@ async function start(): Promise<void> {
   const scene = mountRideViews(session, {
     connectedLabel: simMode ? "Sim connected" : "Bluetooth connected",
     environment: route.environment,
+    quality: route.quality,
     debug: params.get("debug") === "1",
   });
 

@@ -28,6 +28,7 @@ const diagnostics: SceneDiagnostics = {
   widthPx: 800,
   heightPx: 400,
   billboardsInView: { left: 0, right: 0 },
+  bloom: 0,
   look: DEFAULT_AVATAR_CONFIG,
 };
 
