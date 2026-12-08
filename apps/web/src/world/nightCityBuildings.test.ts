@@ -6,7 +6,15 @@ import { expect, it } from "vitest";
 import { createCoastScenery, createNightCityScenery, nightLightsOf } from "./biomeScenery.js";
 import { routeClearanceM, routeCorridorSamples, seededRandom } from "./biomeSceneryShared.js";
 import { createLandscapePlan } from "./landscape-plan.js";
-import { BUILDING_CLEARANCE_M, NEON_HUES, planBuildings } from "./nightCityBuildings.js";
+import {
+  BUILDING_CLEARANCE_M,
+  NEON_HUES,
+  planBuildings,
+  TOWER_DEPTH_M,
+  TUBE_DEPTH_M,
+  type BuildingItem,
+  type NeonTubeItem,
+} from "./nightCityBuildings.js";
 import { WINDOW_MATERIAL_NAME } from "./nightCityLights.js";
 import { disposeObject } from "./resources.js";
 
@@ -32,6 +40,37 @@ it("night city builds a deterministic canyon of buildings that keeps off every r
 
   expect(first.tubes.length).toBeGreaterThan(50);
   expect(new Set(first.tubes.map((tube) => tube.hue))).toEqual(new Set(NEON_HUES));
+});
+
+/** A tube's centre distance from its tower's centre and its yaw against the tower's. */
+interface TubeFit {
+  readonly gapM: number;
+  readonly yawRad: number;
+}
+
+function tubeFit(buildings: readonly BuildingItem[], tube: NeonTubeItem): TubeFit {
+  const tower = buildings.find((building) => building.routeDistanceM === tube.routeDistanceM);
+
+  if (tower === undefined) throw new Error(`no tower at ${tube.routeDistanceM} m`);
+
+  return {
+    gapM: Math.hypot(tower.position.x - tube.position.x, tower.position.z - tube.position.z),
+    yawRad: tube.rotationRad - tower.rotationRad,
+  };
+}
+
+it("lays every neon tube flat on its tower's road-side facade (#197)", () => {
+  const route = createRoute(NIGHT_CITY);
+  const plan = createLandscapePlan(route, [route], 42, false);
+  const { buildings, tubes } = planBuildings(plan, seededRandom(151));
+  const placed = tubes.map((tube) => tubeFit(buildings, tube));
+
+  // Half the tower plus half the tube: the tube's back face is on the facade, and turned with the
+  // tower, its faces stay parallel to the wall.
+  const offM = placed.map(({ gapM }) => Math.abs(gapM - (TOWER_DEPTH_M + TUBE_DEPTH_M) / 2));
+
+  expect(Math.max(...offM)).toBeLessThan(0.01);
+  expect(new Set(placed.map(({ yawRad }) => yawRad))).toEqual(new Set([0]));
 });
 
 it("night city lights fade with daylight and every texture is disposed", () => {

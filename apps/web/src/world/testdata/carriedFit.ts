@@ -2,7 +2,14 @@
 import type * as THREE from "three";
 
 import type { Footing, PartRole } from "../dressing-group.js";
-import { instancesOf, isDrawable, worldXz, worldY, type Instance } from "./instances.js";
+import {
+  instancesOf,
+  isDrawable,
+  worldXz,
+  worldY,
+  type Instance,
+  type LocalGeometry,
+} from "./instances.js";
 
 /** A child of a dressing group with its footing and the group (building block) that placed it. */
 export interface Placed {
@@ -29,7 +36,10 @@ interface Box {
 
 /**
  * Parts touch when their boxes meet within this gap: the 5 cm a standing base may float
- * (groundReport.ts FLOAT_TOLERANCE_M), so a carried part may not hover further above its carrier.
+ * (groundReport.ts FLOAT_TOLERANCE_M). Boxes are world-axis aligned, so a yawed carrier's box is
+ * up to 41 % wider than the carrier (at 45°) and the real gap may be larger. Known limits: only
+ * boxes are compared, so a sparse mesh touches wherever its box does, and a part sunk inside its
+ * carrier passes (lava streams and crater glow legitimately lie within the cone's box).
  */
 const TOUCH_TOLERANCE_M = 0.05;
 
@@ -58,6 +68,12 @@ function boxOf({ matrix, local }: Instance): Box {
   return box;
 }
 
+/** A box a carried part may rest on; `geometry` is set for carried supports, undefined for standing. */
+interface Support {
+  readonly box: Box;
+  readonly geometry: LocalGeometry | undefined;
+}
+
 function touches(a: Box, b: Box): boolean {
   return [0, 1, 2].every(
     (axis) =>
@@ -66,14 +82,30 @@ function touches(a: Box, b: Box): boolean {
   );
 }
 
+/**
+ * A carried part rests on a support it touches without reaching below the support's own bottom,
+ * so a crown cannot hang at its trunk's foot. It never rests on a carried part of its own geometry:
+ * otherwise one trunk would carry a whole row of overlapping crowns.
+ */
+function restsOn(support: Support, carried: Carried): boolean {
+  return (
+    support.geometry !== carried.geometry &&
+    touches(support.box, carried.box) &&
+    carried.box.min[1] >= support.box.min[1] - TOUCH_TOLERANCE_M
+  );
+}
+
 /** Coarse XZ cells, so a carried part meets only the supports near it. */
 const CELL_M = 16;
 
+/** Cells of a box widened by the touch tolerance, so a contact across a cell edge is found. */
 function cellKeys(box: Box): readonly string[] {
   const keys: string[] = [];
+  const [minX, , minZ] = box.min.map((value) => (value - TOUCH_TOLERANCE_M) / CELL_M);
+  const [maxX, , maxZ] = box.max.map((value) => (value + TOUCH_TOLERANCE_M) / CELL_M);
 
-  for (let i = Math.floor(box.min[0] / CELL_M); i <= Math.floor(box.max[0] / CELL_M); i += 1) {
-    for (let k = Math.floor(box.min[2] / CELL_M); k <= Math.floor(box.max[2] / CELL_M); k += 1) {
+  for (let i = Math.floor(minX ?? 0); i <= Math.floor(maxX ?? 0); i += 1) {
+    for (let k = Math.floor(minZ ?? 0); k <= Math.floor(maxZ ?? 0); k += 1) {
       keys.push(`${i}:${k}`);
     }
   }
@@ -85,6 +117,7 @@ function cellKeys(box: Box): readonly string[] {
 interface Carried {
   readonly label: string;
   readonly box: Box;
+  readonly geometry: LocalGeometry;
   /** Standing boxes of its own prop (a billboard cycle); undefined for a carried-only part. */
   readonly own: readonly Box[] | undefined;
 }
@@ -124,6 +157,7 @@ function propsOf(part: THREE.Object3D, roles: readonly PartRole[], path: string)
       return ofRole(members, roles, "carried").map((instance) => ({
         label: instance.label,
         box: boxOf(instance),
+        geometry: instance.local,
         own: own.length > 0 ? own : undefined,
       }));
     }),
@@ -132,41 +166,47 @@ function propsOf(part: THREE.Object3D, roles: readonly PartRole[], path: string)
 
 /** Supports of a block, filed under every XZ cell they touch. */
 class SupportGrid {
-  private readonly cells = new Map<string, Box[]>();
+  private readonly cells = new Map<string, Support[]>();
 
-  add(box: Box): void {
-    for (const key of cellKeys(box)) {
+  add(support: Support): void {
+    for (const key of cellKeys(support.box)) {
       const cell = this.cells.get(key) ?? [];
 
-      cell.push(box);
+      cell.push(support);
       this.cells.set(key, cell);
     }
   }
 
-  carries(box: Box): boolean {
-    return cellKeys(box).some((key) => (this.cells.get(key) ?? []).some((s) => touches(s, box)));
+  carries(carried: Carried): boolean {
+    return cellKeys(carried.box).some((key) =>
+      (this.cells.get(key) ?? []).some((support) => restsOn(support, carried)),
+    );
   }
 }
 
 /**
- * Carried instances of one block that touch no support. Supports start as the standing parts and
+ * Carried instances of one block that rest on no support. Supports start as the standing parts and
  * grow by every carried part resting on them, so a dino's head rests on its neck, the neck on the
- * body and the body on the legs. A crown beside or above its trunk touches nothing.
+ * body and the body on the legs. A crown beside, above or below its trunk rests on nothing.
  */
 function unsupportedIn({ standing, carried }: PartProps): readonly string[] {
   const grid = new SupportGrid();
   let pending = carried;
 
-  for (const box of standing) grid.add(box);
+  for (const box of standing) grid.add({ box, geometry: undefined });
 
   for (let rested = true; rested;) {
-    const next = pending.filter(({ box, own }) =>
-      own === undefined ? !grid.carries(box) : !own.some((s) => touches(s, box)),
+    const next = pending.filter((part) =>
+      part.own === undefined
+        ? !grid.carries(part)
+        : !part.own.some((box) => restsOn({ box, geometry: undefined }, part)),
     );
 
     rested = next.length < pending.length;
 
-    for (const { box } of pending) if (!next.some((left) => left.box === box)) grid.add(box);
+    for (const part of pending) {
+      if (!next.includes(part)) grid.add({ box: part.box, geometry: part.geometry });
+    }
 
     pending = next;
   }

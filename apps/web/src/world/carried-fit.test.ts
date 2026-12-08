@@ -41,15 +41,40 @@ function block(name: string, ...placed: (readonly [Footing, THREE.Mesh])[]): Dre
 }
 
 describe("the carried footing check (#197)", () => {
-  it("accepts a crown on its trunk and flags one beside it", () => {
+  it("accepts a crown on its trunk", () => {
     expect(report(block("tree", [STANDS, trunk()], [CARRIED, crown()])).unsupported).toEqual([]);
-    expect(report(block("tree", [STANDS, trunk()], [CARRIED, crown(5)])).unsupported).toEqual([
-      "tree/Mesh[1]",
-    ]);
+  });
+
+  it.each([5, -5])("flags a crown %s m beside its trunk", (offsetM) => {
+    expect(report(block("tree", [STANDS, trunk()], [CARRIED, crown(offsetM)])).unsupported).toEqual(
+      ["tree/Mesh[1]"],
+    );
   });
 });
 
-describe("carried parts resting on carried parts (#197)", () => {
+describe("carried parts that rest on nothing (#197)", () => {
+  it("flags a crown hanging at its trunk's foot", () => {
+    const sunk = box([3, 2, 3], 0, -0.5, 0);
+
+    expect(report(block("tree", [STANDS, trunk()], [CARRIED, sunk])).unsupported).toEqual([
+      "tree/Mesh[1]",
+    ]);
+  });
+
+  it("does not let a row of crowns carry each other away from their one trunk", () => {
+    const row = new THREE.InstancedMesh(new THREE.BoxGeometry(3, 2, 3), undefined, 4);
+
+    for (const index of [0, 1, 2, 3]) {
+      row.setMatrixAt(index, new THREE.Matrix4().makeTranslation(index * 2.5, 5, 0));
+    }
+
+    expect(report(block("tree", [STANDS, trunk()], [CARRIED, row])).unsupported).toEqual([
+      "tree/Mesh[1]#1",
+      "tree/Mesh[1]#2",
+      "tree/Mesh[1]#3",
+    ]);
+  });
+
   it("flags a crown hovering above its trunk", () => {
     const hovering = box([3, 2, 3], 0, 5.1, 0);
 
@@ -57,7 +82,9 @@ describe("carried parts resting on carried parts (#197)", () => {
       "tree/Mesh[1]",
     ]);
   });
+});
 
+describe("carried parts on carried parts (#197)", () => {
   it("rests a head on a neck on a body on the legs, and finds a head with no neck", () => {
     const legs = box([1, 2, 1], 0, 1, 0);
     const body = box([4, 1, 1], 0, 2.5, 0);
@@ -103,13 +130,22 @@ function at(x: number, y: number, sx: number, sy: number): THREE.Matrix4 {
   );
 }
 
-/** Billboards: one instanced part, each cycle a frame carried by two posts 4 m apart. */
-function billboard(frameOffsetM: number): THREE.InstancedMesh {
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), undefined, 3);
+/**
+ * Billboards: one instanced part, each cycle a 5 m frame carried by two posts 4 m apart. A cycle
+ * is [frame x, posts' middle x].
+ */
+function billboard(...cycles: (readonly [number, number])[]): THREE.InstancedMesh {
+  const mesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1, 1, 1),
+    undefined,
+    cycles.length * 3,
+  );
 
-  mesh.setMatrixAt(0, at(frameOffsetM, 4, 5, 2));
-  mesh.setMatrixAt(1, at(-2, 1.5, 0.2, 3));
-  mesh.setMatrixAt(2, at(2, 1.5, 0.2, 3));
+  for (const [index, [frameM, postsM]] of cycles.entries()) {
+    mesh.setMatrixAt(index * 3, at(frameM, 4, 5, 2));
+    mesh.setMatrixAt(index * 3 + 1, at(postsM - 2, 1.5, 0.2, 3));
+    mesh.setMatrixAt(index * 3 + 2, at(postsM + 2, 1.5, 0.2, 3));
+  }
 
   return mesh;
 }
@@ -119,7 +155,7 @@ describe("a prop of several roles (#197)", () => {
 
   it("carries a frame between its posts and flags one off to the side", () => {
     const placed = (offsetM: number): GroundReport =>
-      report(new DressingGroup().place(frameOnPosts, billboard(offsetM)));
+      report(new DressingGroup().place(frameOnPosts, billboard([offsetM, 0])));
 
     expect(placed(0).unsupported).toEqual([]);
     expect(placed(0).standingByBlock).toEqual(new Map([["", 2]]));
@@ -128,9 +164,16 @@ describe("a prop of several roles (#197)", () => {
 
   it("lets a carried-only part rest on the posts of the same block", () => {
     const face = box([4.8, 1.8, 0.05], 0, 4, 0.15);
-    const group = new DressingGroup().place(frameOnPosts, billboard(0)).place(CARRIED, face);
+    const group = new DressingGroup().place(frameOnPosts, billboard([0, 0])).place(CARRIED, face);
 
     expect(report(group).unsupported).toEqual([]);
+  });
+
+  it("holds a frame to its own posts, not to the next billboard's", () => {
+    // The first frame (x 3.5…8.5) touches the second billboard's left post at x = 8 only.
+    const group = new DressingGroup().place(frameOnPosts, billboard([6, 0], [10, 10]));
+
+    expect(report(group).unsupported).toEqual(["/Mesh[0]#0"]);
   });
 });
 /* oxlint-enable typescript/prefer-readonly-parameter-types */
