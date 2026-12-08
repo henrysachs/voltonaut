@@ -75,6 +75,11 @@ describe.each(WORLDS.map((world) => [world.id, world] as const))(
     it("keeps every road overlay on the drawn road band (#197)", () => {
       expect(offenders(report().offRoad)).toEqual(none);
     });
+
+    it("carries every carried part on a standing part of its own block (#197)", () => {
+      expect([...report().standingByBlock].filter(([, standing]) => standing === 0)).toEqual([]);
+      expect(offenders(report().unsupported)).toEqual(none);
+    });
   },
 );
 
