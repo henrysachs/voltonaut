@@ -14,6 +14,7 @@ import {
   peakBloom,
   QUALITY_SETTINGS,
   type FramePresenter,
+  type RenderSystem,
 } from "./scheduler.js";
 
 /** The world the landscape draws (render-world.ts), named through its one consumer. */
@@ -25,6 +26,23 @@ export interface SceneCore {
   readonly toggleCamera: () => CameraMode;
   readonly setLook: (look: Readonly<NonNullable<SceneDiagnostics["look"]>>) => void;
   readonly dispose: () => void;
+}
+
+/**
+ * The render systems of a ride scene in scheduler order, ending with the rider and camera
+ * systems the core owns; shared with the scene tests (#197).
+ */
+export function rideSceneSystems(
+  route: EngineRoute,
+  world: RenderWorld,
+  owned: readonly RenderSystem[],
+): readonly RenderSystem[] {
+  return [
+    createEnvironmentSystem(),
+    createLandscapeSystem(world),
+    createRoadSystem(world.sideRoads(route.id)),
+    ...owned,
+  ];
 }
 
 export function resolveRenderRoute(routeId: string): EngineRoute {
@@ -68,13 +86,7 @@ class ThreeSceneCore implements SceneCore {
       QUALITY_SETTINGS.medium.bloom ? peakBloom(world.regions.map((region) => region.biome)) : 0,
     );
     this.scheduler = createScheduler(
-      [
-        createEnvironmentSystem(),
-        createLandscapeSystem(world),
-        createRoadSystem(world.sideRoads(route.id)),
-        this.rider.system,
-        this.rideCamera.system,
-      ],
+      rideSceneSystems(route, world, [this.rider.system, this.rideCamera.system]),
       { scene: this.scene, route },
     );
     this.scheduler.setQuality("medium");
