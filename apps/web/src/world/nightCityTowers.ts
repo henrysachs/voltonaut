@@ -13,7 +13,16 @@ import { WINDOW_MATERIAL_NAME } from "./nightCityLights.js";
 const REFERENCE_HEIGHT_M = 100;
 const WINDOW_M = 3;
 const FLOOR_M = 3.5;
-const WINDOW_CELLS_PER_SIDE = 16;
+export const WINDOW_CELLS_PER_SIDE = 16;
+
+/**
+ * Per-tower hash of the facade shader: fract(sin(xz * (X, Z)) * SCALE) picks each tower's start
+ * cell. Exported so tests can check that towers really spread over many cells (#197).
+ */
+export const FACADE_HASH = { x: 12.9898, z: 78.233, scale: 43758.5453 } as const;
+
+/** Marker the facade shader carries once its injection took hold. */
+export const FACADE_SHADER_MARKER = "vec2 towerSeed";
 const CELL_TEXELS = 4;
 
 /** Warm and cool office light with rare neon-tinted rooms. */
@@ -96,6 +105,26 @@ function createBuildingGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
+/**
+ * Three's standard vertex shader with the facade offset: tower heights count whole floors, and
+ * each tower starts at its own window cell. Unchanged if three renames `#include <uv_vertex>`;
+ * nightCityFacades.test.ts catches that against three's own shader.
+ */
+export function withFacadeOffset(vertexShader: string): string {
+  return vertexShader.replace(
+    "#include <uv_vertex>",
+    `#include <uv_vertex>
+#if defined( USE_INSTANCING ) && defined( USE_EMISSIVEMAP )
+  if ( abs( normal.y ) < 0.5 ) {
+    vEmissiveMapUv.y = uv.y * length( instanceMatrix[ 1 ].xyz ) / ${((FLOOR_M * WINDOW_CELLS_PER_SIDE) / REFERENCE_HEIGHT_M).toFixed(4)};
+  }
+  // Each tower starts at its own window cell, so neighbours show different facades.
+  ${FACADE_SHADER_MARKER} = instanceMatrix[3].xz;
+  vEmissiveMapUv += floor(fract(sin(towerSeed * vec2(${FACADE_HASH.x}, ${FACADE_HASH.z})) * ${FACADE_HASH.scale}) * ${WINDOW_CELLS_PER_SIDE}.0) / ${WINDOW_CELLS_PER_SIDE}.0;
+#endif`,
+  );
+}
+
 function createWindowMaterial(texture: THREE.Texture): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -108,18 +137,7 @@ function createWindowMaterial(texture: THREE.Texture): THREE.MeshStandardMateria
 
   material.name = WINDOW_MATERIAL_NAME;
   material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace(
-      "#include <uv_vertex>",
-      `#include <uv_vertex>
-#if defined( USE_INSTANCING ) && defined( USE_EMISSIVEMAP )
-  if ( abs( normal.y ) < 0.5 ) {
-    vEmissiveMapUv.y = uv.y * length( instanceMatrix[ 1 ].xyz ) / ${((FLOOR_M * WINDOW_CELLS_PER_SIDE) / REFERENCE_HEIGHT_M).toFixed(4)};
-  }
-  // Each tower starts at its own window cell, so neighbours show different facades.
-  vec2 towerSeed = instanceMatrix[3].xz;
-  vEmissiveMapUv += floor(fract(sin(towerSeed * vec2(12.9898, 78.233)) * 43758.5453) * ${WINDOW_CELLS_PER_SIDE}.0) / ${WINDOW_CELLS_PER_SIDE}.0;
-#endif`,
-    );
+    shader.vertexShader = withFacadeOffset(shader.vertexShader);
   };
 
   return material;
