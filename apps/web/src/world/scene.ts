@@ -3,6 +3,7 @@ import type { RideSnapshot } from "@voltonaut/engine";
 import type { AvatarConfig } from "@voltonaut/shared";
 
 import type { EnvironmentSettings } from "./environment.js";
+import type { RenderQuality } from "./renderQuality.js";
 import { createRenderLink } from "./render-link.js";
 import { BrowserRenderPort } from "./render-port.js";
 import {
@@ -17,6 +18,7 @@ export interface RideSceneOptions {
   readonly snapshot: () => Readonly<RideSnapshot> | undefined;
   readonly wheelCircM: number;
   readonly environment: EnvironmentSettings;
+  readonly quality: RenderQuality;
   readonly debug: boolean;
 }
 
@@ -85,13 +87,7 @@ class RideSceneBridge implements RideScene {
     window.addEventListener("keydown", this.onKey);
     window.addEventListener("pagehide", this.dispose);
     this.link = createRenderLink(
-      new BrowserRenderPort(
-        this.canvas,
-        options.routeId,
-        options.wheelCircM,
-        options.environment,
-        () => this.viewport(),
-      ),
+      new BrowserRenderPort(this.canvas, options, () => this.viewport()),
       {
         failed: () => {
           this.detach();
@@ -145,6 +141,7 @@ class RideSceneBridge implements RideScene {
     this.debug.dataset["cameraZ"] = String(d.cameraPosition.z);
     this.debug.dataset["billboardsLeft"] = String(d.billboardsInView.left);
     this.debug.dataset["billboardsRight"] = String(d.billboardsInView.right);
+    this.debug.dataset["bloom"] = String(d.bloom);
 
     if (d.look === undefined) delete this.debug.dataset["look"];
     else this.debug.dataset["look"] = JSON.stringify(d.look);

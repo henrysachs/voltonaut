@@ -7,11 +7,13 @@ import { createRideStore } from "./sync/rideStore.js";
 import { mountRideMode } from "./ui/rideMode.js";
 import { mountRideRecording } from "./ui/rideRecording.js";
 import type { EnvironmentSettings } from "./world/environment.js";
+import type { RenderQuality } from "./world/renderQuality.js";
 import { startRideScene, type RideScene } from "./world/scene.js";
 
 export interface RideViewOptions {
   readonly connectedLabel: string;
   readonly environment: EnvironmentSettings;
+  readonly quality: RenderQuality;
   readonly debug: boolean;
 }
 
@@ -56,6 +58,7 @@ export function mountRideViews(
       snapshot: session.snapshot,
       wheelCircM: session.profile.bike.wheelCircM,
       environment: options.environment,
+      quality: options.quality,
       debug: options.debug,
     });
 

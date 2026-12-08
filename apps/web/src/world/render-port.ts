@@ -1,4 +1,5 @@
 import type { EnvironmentSettings } from "./environment.js";
+import type { RenderQuality } from "./renderQuality.js";
 import type { RenderPort } from "./render-link.js";
 import type {
   RenderCommand,
@@ -16,9 +17,12 @@ export class BrowserRenderPort implements RenderPort {
   constructor(
     // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- This port transfers the owned native canvas exactly once.
     private readonly canvas: HTMLCanvasElement,
-    private readonly routeId: string,
-    private readonly wheelCircM: number,
-    private readonly environment: EnvironmentSettings,
+    private readonly setup: Readonly<{
+      routeId: string;
+      wheelCircM: number;
+      environment: EnvironmentSettings;
+      quality: RenderQuality;
+    }>,
     private readonly viewport: () => RenderViewport,
   ) {}
 
@@ -43,9 +47,10 @@ export class BrowserRenderPort implements RenderPort {
     const init: RenderCommand = {
       type: "render.init",
       canvas: offscreen,
-      routeId: this.routeId,
-      wheelCircM: this.wheelCircM,
-      environment: this.environment,
+      routeId: this.setup.routeId,
+      wheelCircM: this.setup.wheelCircM,
+      environment: this.setup.environment,
+      quality: this.setup.quality,
       viewport: this.viewport(),
     };
 
