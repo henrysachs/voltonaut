@@ -110,6 +110,7 @@ test("the voltonaut tour keeps its budget with the night bloom on", async ({ pag
 test("the chosen render quality reaches the scene: Low draws the night without bloom", async ({
   page,
 }) => {
+  const errors = collectErrors(page);
   const medium = await startRide(page, "&route=night-city&time=21:00");
 
   await rideTo(medium, 5);
@@ -119,4 +120,5 @@ test("the chosen render quality reaches the scene: Low draws the night without b
 
   await rideTo(low, 5);
   await expect(low).toHaveAttribute("data-bloom", "0");
+  expect(errors).toEqual([]);
 });

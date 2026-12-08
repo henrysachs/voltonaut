@@ -104,3 +104,8 @@ Stand nach #107 (gemergt) und PR #126 (offen, enthält #115 und #116).
 | 3D-Assets aufwendig / Lizenzprobleme                     | hoch                    | Optik                       | Low-Poly-Stil, nur CC0/CC-BY, `LICENSES.md`                            |
 | Performance auf iGPU                                     | mittel                  | Ruckeln                     | Budget + Qualitätsstufen ab E4                                         |
 | Markenrecht (Zwift-Namen/Look)                           | niedrig                 | Repo-Ärger                  | eigene Welt/Namen, Disclaimer im README                                |
+
+## Render-Nachtrag (2026-12-08)
+
+- **ADR-035 überholt (#197, PR #206):** ADR-035 sagt noch „Die Szene läuft heute fest auf Medium“. Seit dem URL-Parameter `quality=low|medium|high` erreicht die gewählte Stufe `scene-core`, und Low zeichnet ohne Bloom. Das ADR ist geschützt; Henry sollte den Satz mit dem nächsten ADR-Diff nachziehen. Offen aus #197 Punkt 6 bleiben Bloom nur bei leuchtender Region in Sichtweite und ein Test gegen gleiche Turmfassaden.
+- **Ungeprüfte Stufen:** Nur Medium hat Render-Budget-Tests. Low und High sind nicht gegen das Budget geprüft; High erhöht Pixelverhältnis und Regentropfen, also GPU-Last, nicht die Draw-Calls.
