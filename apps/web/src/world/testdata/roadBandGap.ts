@@ -9,53 +9,62 @@ import { ROAD_LIFT_M } from "../road-plan.js";
 export const ROAD_OVERLAY_TOLERANCE_M = ROAD_LIFT_M + 0.03;
 
 /**
+ * A road overlay may not sink below the drawn band at all: under the asphalt it is hidden, and
+ * at a grade separation a part hovering between two roads would otherwise pass against the upper
+ * one with a negative gap.
+ */
+export const ROAD_OVERLAY_FLOOR_M = 0;
+
+/**
  * Overlay edges are built on the band edge itself; float32 vertices land up to a millimetre off
  * it. A corner within this distance of the band counts as on it.
  */
 const BAND_EDGE_TOLERANCE_M = 0.01;
 
-/**
- * Gap of a point above the band surface under it. Where bands of several roads overlap (a
- * junction), the surface nearest the point's height counts: an overlay follows its own road.
- * Undefined off the band.
- */
-function bandGapAt(roads: BandIndex, x: number, z: number, y: number): number | undefined {
-  let gapM: number | undefined;
-
-  for (const item of itemsNear(roads.grid, x, z, 0)) {
+/** Gaps of a point above every band surface under it; several where bands of roads overlap. */
+function bandGapsAt(roads: BandIndex, x: number, z: number, y: number): readonly number[] {
+  return itemsNear(roads.grid, x, z, 0).flatMap((item) => {
     const triangle = roads.triangles[item];
 
-    if (triangle !== undefined && barycentric(triangle, { x, z }).every((w) => w >= -1e-9)) {
-      const candidateM = y - planeHeight(triangle, { x, z });
-
-      if (gapM === undefined || Math.abs(candidateM) < Math.abs(gapM)) gapM = candidateM;
-    }
-  }
-
-  return gapM;
+    return triangle !== undefined && barycentric(triangle, { x, z }).every((w) => w >= -1e-9)
+      ? [y - planeHeight(triangle, { x, z })]
+      : [];
+  });
 }
 
 /**
- * Smallest gap at the point or a neighbour within the edge tolerance. Overlay corners sit on band
- * corners, and float32 can push them just outside their own road's triangle while still inside a
- * crossing road's band, so the neighbours always count.
+ * How a road overlay corner meets the band: `undefined` off the band, `0` when some band surface
+ * under it, at the point or a neighbour within the edge tolerance, holds it between
+ * ROAD_OVERLAY_FLOOR_M and ROAD_OVERLAY_TOLERANCE_M, otherwise the gap nearest that window.
+ * Overlay corners sit on band corners, and float32 can push them just outside their own road's
+ * triangle; at a junction the crossing road's surface lies under them too, so any fitting
+ * surface counts, and a part between two stacked roads fits neither.
  */
-export function bandGapNear(roads: BandIndex, x: number, z: number, y: number): number | undefined {
+export function bandMisfitNear(
+  roads: BandIndex,
+  x: number,
+  z: number,
+  y: number,
+): number | undefined {
   const e = BAND_EDGE_TOLERANCE_M;
 
-  let best: number | undefined;
+  const gaps = (
+    [
+      [0, 0],
+      [e, 0],
+      [-e, 0],
+      [0, e],
+      [0, -e],
+    ] as const
+  ).flatMap(([dx, dz]) => bandGapsAt(roads, x + dx, z + dz, y));
 
-  for (const [dx, dz] of [
-    [0, 0],
-    [e, 0],
-    [-e, 0],
-    [0, e],
-    [0, -e],
-  ] as const) {
-    const gapM = bandGapAt(roads, x + dx, z + dz, y);
+  if (gaps.length === 0) return undefined;
 
-    if (gapM !== undefined && (best === undefined || Math.abs(gapM) < Math.abs(best))) best = gapM;
-  }
+  if (gaps.some((gapM) => gapM >= ROAD_OVERLAY_FLOOR_M && gapM <= ROAD_OVERLAY_TOLERANCE_M))
+    return 0;
 
-  return best;
+  const misfit = (gapM: number): number =>
+    gapM < ROAD_OVERLAY_FLOOR_M ? ROAD_OVERLAY_FLOOR_M - gapM : gapM - ROAD_OVERLAY_TOLERANCE_M;
+
+  return gaps.reduce((best, gapM) => (misfit(gapM) < misfit(best) ? gapM : best));
 }

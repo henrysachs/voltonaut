@@ -1,5 +1,5 @@
 /* oxlint-disable typescript/prefer-readonly-parameter-types -- Three's scene graph objects are mutable by contract; these probes build and read them. */
-import { createRoute, TEST_LOOP, WORLDS } from "@voltonaut/engine";
+import { createRoute, TEST_LOOP, WORLDS, type EngineRoute } from "@voltonaut/engine";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -149,13 +149,25 @@ function overlay(liftM: number, lateralM = 0): THREE.Mesh {
   return mesh;
 }
 
-function overlayReport(mesh: THREE.Mesh): readonly string[] {
+function overlayReport(mesh: THREE.Mesh, roads = probeRoads): readonly string[] {
   const group = new DressingGroup();
 
   group.place(ROAD, mesh);
 
-  return groundReport([group], probePlan.terrain, probeRoads).offRoad;
+  return groundReport([group], probePlan.terrain, roads).offRoad;
 }
+
+/** The test loop and a copy of it 5 m higher: two road levels over the same ground. */
+const upperRoad: EngineRoute = createRoute({
+  ...TEST_LOOP,
+  id: "upper-test-loop",
+  profileSamples: TEST_LOOP.profileSamples.map(({ distanceM, elevationM }) => ({
+    distanceM,
+    elevationM: elevationM + 5,
+  })),
+});
+
+const stackedRoads = createBandIndex([probePlan.route, upperRoad]);
 
 describe("the road footing check (#197)", () => {
   it("accepts an overlay just above the asphalt", () => {
@@ -166,6 +178,18 @@ describe("the road footing check (#197)", () => {
     expect(overlayReport(overlay(0, 12))).toEqual(["/Mesh[0] off the road band"]);
     expect(overlayReport(overlay(50))).toHaveLength(1);
     expect(overlayReport(overlay(0.1))).toHaveLength(1);
+  });
+
+  it("flags a road box below the road", () => {
+    expect(overlayReport(overlay(-0.5))).toHaveLength(1);
+    expect(overlayReport(overlay(-50))).toHaveLength(1);
+  });
+
+  it("holds an overlay to its own level where two roads are stacked", () => {
+    expect(overlayReport(overlay(0.02), stackedRoads)).toEqual([]);
+    expect(overlayReport(overlay(5.02), stackedRoads)).toEqual([]);
+    expect(overlayReport(overlay(3), stackedRoads)).toHaveLength(1);
+    expect(overlayReport(overlay(2), stackedRoads)).toHaveLength(1);
   });
 });
 /* oxlint-enable typescript/prefer-readonly-parameter-types */

@@ -7,7 +7,7 @@ import { heightAt, type Heightfield } from "../heightfield.js";
 import { regionDressings } from "../region-dressing.js";
 import { renderWorldOf } from "../render-world.js";
 import { createBandIndex, type BandIndex } from "../road-band.js";
-import { bandGapNear, ROAD_OVERLAY_TOLERANCE_M } from "./roadBandGap.js";
+import { bandMisfitNear, ROAD_OVERLAY_FLOOR_M, ROAD_OVERLAY_TOLERANCE_M } from "./roadBandGap.js";
 import { planWorldLandscape } from "../world-landscape.js";
 
 /**
@@ -223,12 +223,14 @@ function offRoadOf(parts: readonly Placed[], roads: BandIndex): readonly string[
     return instancesOf(part, path).flatMap(({ label, matrix, local }) => {
       for (let offset = 0; offset < local.all.length; offset += 3) {
         const [x, z] = worldXz(matrix, local.all, offset);
-        const gapM = bandGapNear(roads, x, z, worldY(matrix, local.all, offset));
+        const gapM = bandMisfitNear(roads, x, z, worldY(matrix, local.all, offset));
 
         if (gapM === undefined) return [`${label} off the road band`];
 
         if (gapM > ROAD_OVERLAY_TOLERANCE_M)
           return [`${label} +${gapM.toFixed(3)} m above the road`];
+
+        if (gapM < ROAD_OVERLAY_FLOOR_M) return [`${label} ${gapM.toFixed(3)} m below the road`];
       }
 
       return [];
@@ -240,7 +242,8 @@ function offRoadOf(parts: readonly Placed[], roads: BandIndex): readonly string[
  * The ground invariant of one dressing: every standing instance's base corners rest on the drawn
  * terrain within FLOAT_TOLERANCE_M, the terrain under its centre stays below its own midpoint, and
  * no base corner or centre stands in drawn water. Road overlays keep every corner on the drawn
- * shoulder band of `roads`, at most ROAD_OVERLAY_TOLERANCE_M above it; only water is exempt.
+ * shoulder band of `roads`, never below it and at most ROAD_OVERLAY_TOLERANCE_M above it; only
+ * water is exempt.
  */
 export function groundReport(
   groups: readonly DressingGroup[],
