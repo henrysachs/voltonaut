@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/prefer-readonly-parameter-types -- Three's scene graph and systems are mutable; the stray system builds into it. */
 import * as THREE from "three";
-import { expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { worldAtmosphere } from "./biome-atmosphere.js";
 import { resolveRenderWorld } from "./render-world.js";
@@ -15,12 +15,18 @@ function atmosphereLights(routeId: string): readonly string[] {
   return [...sceneLights(routeId, () => [createEnvironmentSystem()]), ...biome].toSorted();
 }
 
-it.each(["voltonaut-tour", "night-city"])(
-  "lights the whole %s ride scene only with sun, sky and biome atmosphere (#197)",
-  (routeId) => {
-    expect(sceneLights(routeId, rideSystems(routeId))).toEqual(atmosphereLights(routeId));
-  },
-);
+// One scene build per world, like dressing-ground.test.ts: the tour's landscape takes seconds.
+describe.each(["voltonaut-tour", "night-city"])("the %s ride scene", (routeId) => {
+  let lights: readonly string[] = [];
+
+  beforeAll(() => {
+    lights = sceneLights(routeId, rideSystems(routeId));
+  });
+
+  it("is lit only by sun, sky and biome atmosphere (#197)", () => {
+    expect(lights).toEqual(atmosphereLights(routeId));
+  });
+});
 
 it("counts the atmosphere it allows: sun, sky and the night city's blue glow", () => {
   expect(atmosphereLights("night-city")).toEqual([
@@ -50,9 +56,10 @@ function strayLight(when: "init" | "update"): RenderSystem {
   };
 }
 
+// The night city builds in a fraction of the tour's time; the light walk is the same for both.
 it.each(["init", "update"] as const)("would find a light another system adds on %s", (when) => {
-  expect(
-    sceneLights("voltonaut-tour", rideSystems("voltonaut-tour", [strayLight(when)])),
-  ).toContain("PointLight #ff0000");
+  expect(sceneLights("night-city", rideSystems("night-city", [strayLight(when)]))).toContain(
+    "PointLight #ff0000",
+  );
 });
 /* oxlint-enable typescript/prefer-readonly-parameter-types */
