@@ -40,7 +40,13 @@ it("injects the per-tower facade offset into three's own standard vertex shader 
   // The offset is added after three's uv chunk has set the emissive map UV it shifts.
   expect(THREE.ShaderChunk.uv_vertex).toContain("vEmissiveMapUv");
   expect(standard).toContain("#include <uv_vertex>");
-  expect(withFacadeOffset(standard)).toContain(FACADE_SHADER_MARKER);
+  const patched = withFacadeOffset(standard);
+
+  expect(patched).toContain(FACADE_SHADER_MARKER);
+  // The offset itself, with the hash the distribution test below relies on.
+  expect(patched).toContain(
+    `vEmissiveMapUv += floor(fract(sin(towerSeed * vec2(${FACADE_HASH.x}, ${FACADE_HASH.z})) * ${FACADE_HASH.scale}) * ${WINDOW_CELLS_PER_SIDE}.0)`,
+  );
 });
 
 it("starts the night city towers at many different facade cells (#197)", () => {
