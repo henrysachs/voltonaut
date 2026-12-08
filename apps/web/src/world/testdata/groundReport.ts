@@ -6,6 +6,8 @@ import { DressingGroup, type Drawable, type Footing } from "../dressing-group.js
 import { heightAt, type Heightfield } from "../heightfield.js";
 import { regionDressings } from "../region-dressing.js";
 import { renderWorldOf } from "../render-world.js";
+import { createBandIndex, type BandIndex } from "../road-band.js";
+import { bandGapNear, ROAD_OVERLAY_TOLERANCE_M } from "./roadBandGap.js";
 import { planWorldLandscape } from "../world-landscape.js";
 
 /**
@@ -36,6 +38,8 @@ export interface GroundReport {
   readonly floating: readonly string[];
   readonly swallowed: readonly string[];
   readonly wet: readonly string[];
+  /** Road-footed corners off the shoulder band, or above it by more than the overlay tolerance. */
+  readonly offRoad: readonly string[];
 }
 
 interface Placed {
@@ -211,12 +215,38 @@ function lightsOf(groups: readonly DressingGroup[]): readonly string[] {
   return lights;
 }
 
+/** First corner of each road instance that leaves the band or floats above it, with the reason. */
+function offRoadOf(parts: readonly Placed[], roads: BandIndex): readonly string[] {
+  return parts.flatMap(({ part, footing, path }) => {
+    if (footing?.kind !== "road" || !isDrawable(part)) return [];
+
+    return instancesOf(part, path).flatMap(({ label, matrix, local }) => {
+      for (let offset = 0; offset < local.all.length; offset += 3) {
+        const [x, z] = worldXz(matrix, local.all, offset);
+        const gapM = bandGapNear(roads, x, z, worldY(matrix, local.all, offset));
+
+        if (gapM === undefined) return [`${label} off the road band`];
+
+        if (gapM > ROAD_OVERLAY_TOLERANCE_M)
+          return [`${label} +${gapM.toFixed(3)} m above the road`];
+      }
+
+      return [];
+    });
+  });
+}
+
 /**
  * The ground invariant of one dressing: every standing instance's base corners rest on the drawn
  * terrain within FLOAT_TOLERANCE_M, the terrain under its centre stays below its own midpoint, and
- * no base corner or centre stands in drawn water.
+ * no base corner or centre stands in drawn water. Road overlays keep every corner on the drawn
+ * shoulder band of `roads`, at most ROAD_OVERLAY_TOLERANCE_M above it; only water is exempt.
  */
-export function groundReport(groups: readonly DressingGroup[], field: Heightfield): GroundReport {
+export function groundReport(
+  groups: readonly DressingGroup[],
+  field: Heightfield,
+  roads: BandIndex,
+): GroundReport {
   const parts = groups.flatMap((group) => {
     group.updateMatrixWorld(true);
 
@@ -243,6 +273,7 @@ export function groundReport(groups: readonly DressingGroup[], field: Heightfiel
     wet: contacts.flatMap(({ instance, wetM }) =>
       wetM === undefined ? [] : [`${instance.label} ${wetM.toFixed(2)} m deep`],
     ),
+    offRoad: offRoadOf(parts, roads),
   };
 }
 
@@ -250,6 +281,8 @@ export function groundReport(groups: readonly DressingGroup[], field: Heightfiel
 export interface WorldDressing {
   readonly groups: readonly DressingGroup[];
   readonly terrain: Heightfield;
+  /** The drawn shoulder band of every road in the world. */
+  readonly roads: BandIndex;
 }
 
 export function worldDressing(world: World): WorldDressing {
@@ -259,5 +292,6 @@ export function worldDressing(world: World): WorldDressing {
   return {
     groups: regionDressings(view, landscape.plans).map((dressing) => dressing.group),
     terrain: landscape.terrain,
+    roads: createBandIndex(view.roads),
   };
 }
