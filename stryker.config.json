@@ -17,6 +17,9 @@
     "!packages/rules/src/index.ts",
     "packages/ble/src/ftms/controlCodec.ts",
     "packages/ble/src/ftms/controlConnection.ts",
+    "packages/ble/src/ftms/controlProcedure.ts",
+    "packages/ble/src/ftms/controlSession.ts",
+    "packages/ble/src/ftms/controlSim.ts",
     "apps/server/src/strava/strava.rate-store.ts"
   ],
   "reporters": ["clear-text", "progress", "html"],
