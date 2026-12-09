@@ -109,7 +109,7 @@ Gemessen lokal mit Stryker unter dem Check-Lock auf ruhiger Maschine, break-Schw
 | `packages/ble/src/ftms/controlConnection.ts` | 82,11 % | 95 | aufgenommen |
 | `packages/ble/src/ftms/controlSession.ts` | 75,17 % | 298 | Folgearbeit |
 | `packages/ble/src/ftms/controlProcedure.ts` | 72,97 % | 185 | Folgearbeit |
-| `apps/server/src/strava/strava.delivery-step.ts` | 65,36 % | 179 | Folgearbeit |
+| `apps/server/src/strava/strava.delivery-step.ts` | 65,36 % | 179 | Folgearbeit (aufgenommen in 5b) |
 | `packages/ble/src/ftms/controlSim.ts` | 37,88 % | 66 | Folgearbeit |
 
 `control.ts` enthält nur Typ-Reexporte, und unter `apps/web/src/game/` gibt es keine eigene Control-Verbindung. Die Trainer-Control-Verbindung liegt in `packages/ble/src/ftms/controlConnection.ts`. Die drei aufgenommenen Dateien ergeben zusammen 87,26 % (404 Mutanten, 4 min 8 s lokal bei `--concurrency 4`). CI speichert die Incremental-Datei nicht und rechnet jeden Lauf voll. Der nächtliche Lauf vom 27.11. brauchte für 6100 Engine-/Rules-Mutanten 45 min 52 s. Die 404 neuen Mutanten haben langsamere Tests (Dry-Run 72 s statt 15 s). Geschätzt kommen pro Lauf 5–10 min hinzu. Das ist nicht in CI gemessen; der erste Lauf dieses PRs liefert den Wert. Die vier Folgedateien brauchen Verhaltenstests gegen ihre Überlebenden. Die Schwelle sinkt nicht, und es gibt keine Ausnahmen. Die Scope-Erkennung in `.github/workflows/mutation.yml` startet den Job bei Änderungen unter `packages/ble/src/ftms/`, `apps/server/src/strava/` und an `stryker.config.json`, also auch bei Teständerungen.
@@ -134,6 +134,14 @@ In `controlSession.ts` sind von 26 Überlebenden etwa zehn nicht äquivalent. Si
 - `changed()` nach dem Stop
 
 `apps/server/src/strava/strava.delivery-step.ts` (65,36 %) bleibt Folgearbeit. Die Schwelle bleibt 80, es gibt keine Ausnahmen.
+
+### 5b. Nachtrag 2026-12-09: Strava-Lieferschritt aufgenommen (#197)
+
+Verhaltenstests gegen den lokalen Strava-Peer und echte SQLite-Besitzer töten die Überlebenden in `apps/server/src/strava/strava.delivery-step.ts`. Damit nimmt `stryker.config.json` auch diese Datei in `mutate` auf. Gemessen lokal mit Stryker 10.1.1: 65,36 % → 89,39 % (179 Mutanten, 160 getötet, 19 überlebt).
+
+Die neuen Tests decken ab: `enabled()` bei abgeschalteter Konfiguration, `recover()` für abgestürzte Übertragungen und abgelaufene Refresh-Leases, `pendingRevocations()`, Rückstellung bei fremdem Credential-Lease, Policy-Stopp nach Neuverbindung, Upload bei erschöpftem Lese-Budget, Autorisierungsprüfung nach 401 bei Upload und Poll, die Neuprüfungen vor dem Poll, wenn ein anderer Besitzer den Auftrag inzwischen gestoppt, zugestellt oder verschoben hat, sowie den Refresh nach einem abgelehnten Hinweis.
+
+Äquivalent sind: die Rückstellung nach einem beanspruchten Upload-Lease, weil jeder frühe Ausstieg in `upload` den Auftrag vorher umstellt oder auf einem veralteten Stand arbeitet; der Abbruch bei nicht bereiten Credentials in `checkNextHint`, weil jeder Zustand mit `ready() === false` den Poll-Lease verweigert oder, bei einer anderen Generation, die Prüfung über `work.generation === generation` überspringt (ein Test belegt den fehlgeschlagenen Refresh); der Zweck-String bei `poll`, weil jeder Nicht-Upload als Lesezugriff zählt; die Art-Literale von `busy` und `reserved`; Teilbedingungen, deren andere Hälfte das Ergebnis schon festlegt; und die getrennte Prüfung von Quelle und Angebot, weil ein Angebot ohne bereite Quelle nicht entsteht. Echte Lücken bleiben: eine Upload-Ablehnung mit anderem Grund als `authorization` (der lokale Peer liefert keine 400/429 beim Upload), ein Generationswechsel zwischen Hinweis und Lease, und ein gelöschter Auftrag während des Poll-Leases. Die Schwelle bleibt 80, es gibt keine Ausnahmen.
 
 ## Konsequenzen
 
