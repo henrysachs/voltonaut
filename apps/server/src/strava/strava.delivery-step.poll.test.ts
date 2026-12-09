@@ -62,19 +62,21 @@ it("does not poll an upload another owner rescheduled for later", async () => {
 });
 
 it("does not poll while the read budget is spent", async () => {
-  const { rates, peer, step, time } = await processingFixture();
+  const { a, rates, peer, step, rideId, time } = await processingFixture();
   rates.reserve("poll", time.nowMs);
   rates.observe(READ_EXHAUSTED, 200, time.nowMs, time.nowMs, "poll");
   await step.pollNext(shutdown);
 
   expect(peer.resources.pollCalls).toBe(0);
+  // The claimed step left the poll due; it is not pushed back by the unclaimed-lease retry.
+  expect(a.jobs.own("owner", rideId)?.progress).toMatchObject({ nextPollAtMs: 21500 });
 });
 
 it.each([
   { processing: "authorization", revision: 1 },
   { processing: "http", revision: 0 },
 ] as const)(
-  "asks for an authorization check after a $processing poll failure: $revision",
+  "asks for an authorization check only after an authorization poll failure ($processing)",
   async ({ processing, revision }) => {
     const { a, peer, step } = await processingFixture();
     peer.resources.processing = processing;
@@ -107,7 +109,10 @@ it("does not verify a hinted connection whose credentials are not ready", async 
   a.db.$client.exec("UPDATE strava_connections SET access_expires_at = 0");
   peer.resources.refreshFault = "http";
   hints.hint("42");
+  const before = peer.resources.refreshCalls;
   await step.checkNextHint(shutdown);
 
+  // The hint reached the refresh, which failed, so the token was never verified.
+  expect(peer.resources.refreshCalls - before).toBe(1);
   expect(peer.resources.athleteCalls).toBe(0);
 });
