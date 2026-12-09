@@ -118,5 +118,9 @@ it("fails late answers, late writes and rejected writes without a log as well", 
     false,
     false,
   ]);
-  expect([late.failures.length, slow.failures.length, rejected.failures.length]).toEqual([1, 1, 1]);
+  expect([late.failures, slow.failures, rejected.failures]).toEqual([
+    [["Verspätete FTMS-Antwort. Neu verbinden; Widerstand unbekannt.", false]],
+    [["FTMS-Antwort nach Frist. Neu verbinden; Widerstand unbekannt.", false]],
+    [["FTMS-Übertragung unbestätigt. Neu verbinden; Widerstand unbekannt.", false]],
+  ]);
 });

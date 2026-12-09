@@ -52,7 +52,18 @@ it("fails, asking for a reconnect, when disabled while acquiring", async () => {
 function authorityStep(rig: Readonly<Pick<ControlTestRig, "control">>): string {
   const { authority } = rig.control.view();
 
-  return authority.kind === "acquiring" ? `acquiring:${authority.step}` : authority.kind;
+  const step = authority.kind === "acquiring" ? `acquiring:${authority.step}` : authority.kind;
+
+  return rig.control.view().available ? step : `${step} (unavailable)`;
+}
+
+/** Seconds between the last target write and the stop's neutral write after it. */
+function neutralGapS(writes: readonly { readonly atS: number }[]): number {
+  const [target, neutral] = writes.slice(-3, -1);
+
+  if (target === undefined || neutral === undefined) throw new Error("expected two sim writes");
+
+  return neutral.atS - target.atS;
 }
 
 it("stops through neutral and Stop, then stays inactive until a reconnect", async () => {
@@ -73,7 +84,7 @@ it("stops through neutral and Stop, then stays inactive until a reconnect", asyn
     hardware: "stopAcknowledged",
   });
   expect(kinds[0]).toBe("acquiring:stopping");
-  expect(kinds.at(-1)).toBe("inactive");
+  expect(kinds.at(-1)).toBe("inactive (unavailable)");
 
   rig.cadence(90);
   rig.control.forward({ paused: false, commands: [COMMAND] });
@@ -92,18 +103,44 @@ it("waits out the rest of the slot before the neutral stop command", async () =>
   await settle();
   expect(rig.writes).toHaveLength(4);
 
-  rig.clock.advanceS(0.1);
+  // Ticks inside the slot must not release the stop's neutral command early.
+  await rig.advance(0.1);
   const disabling = rig.control.disable();
 
   await settle();
+  await rig.advance(0.1);
   // Disabling ends the target at once; a new one is not taken while stopping.
   rig.control.forward({ paused: false, commands: [{ ...COMMAND, gradePct: 6 }] });
   await settle();
   expect(rig.writes).toHaveLength(4);
   expect(rig.control.view().target).toBeUndefined();
-  await rig.advance(0.15);
+  // 0.35 + 0.1 + 0.06 lands past the slot end at 0.5 despite float sums.
+  await rig.advance(0.06);
   await disabling;
 
   expect(rig.simGrades()).toEqual([0, 450, 0]);
+  expect(neutralGapS(rig.writes)).toBeGreaterThanOrEqual(0.25 - 1e-9);
   expect(rig.writes.at(-1)?.opcode).toBe(8);
+});
+
+it("leaves a session that was never enabled inactive when disabled", async () => {
+  const rig = new ControlTestRig();
+  const before = rig.control.view().authority;
+
+  await rig.control.disable();
+
+  expect(rig.control.view().authority).toEqual(before);
+  expect(rig.writes).toEqual([]);
+});
+
+it("leaves a failed session failed when disabled", async () => {
+  const rig = new ControlTestRig(2);
+
+  await rig.control.enable();
+  const before = rig.control.view().authority;
+
+  await rig.control.disable();
+
+  expect(rig.control.view().authority).toEqual(before);
+  expect(before.kind).toBe("failed");
 });
