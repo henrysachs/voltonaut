@@ -114,6 +114,22 @@ Gemessen lokal mit Stryker unter dem Check-Lock auf ruhiger Maschine, break-Schw
 
 `control.ts` enthält nur Typ-Reexporte, und unter `apps/web/src/game/` gibt es keine eigene Control-Verbindung. Die Trainer-Control-Verbindung liegt in `packages/ble/src/ftms/controlConnection.ts`. Die drei aufgenommenen Dateien ergeben zusammen 87,26 % (404 Mutanten, 4 min 8 s lokal bei `--concurrency 4`). CI speichert die Incremental-Datei nicht und rechnet jeden Lauf voll. Der nächtliche Lauf vom 27.11. brauchte für 6100 Engine-/Rules-Mutanten 45 min 52 s. Die 404 neuen Mutanten haben langsamere Tests (Dry-Run 72 s statt 15 s). Geschätzt kommen pro Lauf 5–10 min hinzu. Das ist nicht in CI gemessen; der erste Lauf dieses PRs liefert den Wert. Die vier Folgedateien brauchen Verhaltenstests gegen ihre Überlebenden. Die Schwelle sinkt nicht, und es gibt keine Ausnahmen. Die Scope-Erkennung in `.github/workflows/mutation.yml` startet den Job bei Änderungen unter `packages/ble/src/ftms/`, `apps/server/src/strava/` und an `stryker.config.json`, also auch bei Teständerungen.
 
+### 5a. Nachtrag 2026-12-09: drei Folgedateien aufgenommen (#197)
+
+Verhaltenstests töten die Überlebenden in `packages/ble/src/ftms/controlSim.ts`, `packages/ble/src/ftms/controlProcedure.ts` und `packages/ble/src/ftms/controlSession.ts`. Damit nimmt `stryker.config.json` diese drei Dateien in `mutate` auf. Gemessen lokal mit Stryker 10.1.1, break-Schwelle 80:
+
+| Datei | vorher | nachher | Mutanten |
+|---|---|---|---|
+| `packages/ble/src/ftms/controlSim.ts` | 37,88 % | 96,97 % | 66 |
+| `packages/ble/src/ftms/controlProcedure.ts` | 72,86 % | 95,24 % | 210 |
+| `packages/ble/src/ftms/controlSession.ts` | 76,16 % | 90,07 % | 302 |
+
+Die verbleibenden Überlebenden sind überwiegend äquivalent. Zwei Beispiele:
+- In `controlProcedure.ts` ändern sich `pending` und `usable` immer gemeinsam.
+- In `controlSim.ts` liest keine Stelle die Phase `"owned"`.
+
+`apps/server/src/strava/strava.delivery-step.ts` (65,36 %) bleibt Folgearbeit. Die Schwelle bleibt 80, es gibt keine Ausnahmen.
+
 ## Konsequenzen
 
 - Ein roter, laufender oder fehlender `check` oder `mutation` blockiert jeden Merge, auch Henrys. Ein kaputtes `main` kann nur ein grüner Fix-PR reparieren.
