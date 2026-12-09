@@ -11,7 +11,13 @@ import {
 } from "./biomeSceneryShared.js";
 import { CARRIED, DressingGroup, ROAD, STANDS } from "./dressing-group.js";
 import type { LandscapePlan } from "./landscape-plan.js";
-import { NEON, NEON_HUES, planBuildings, type NeonTubeItem } from "./nightCityBuildings.js";
+import {
+  NEON,
+  NEON_HUES,
+  planBuildings,
+  TUBE_DEPTH_M,
+  type NeonTubeItem,
+} from "./nightCityBuildings.js";
 import { buildingLayer } from "./nightCityTowers.js";
 import { createLampLight, neonLayer, type NeonItem, type StreetLamp } from "./nightCityLights.js";
 
@@ -119,8 +125,8 @@ function tubeNeon(tube: Readonly<NeonTubeItem>): NeonItem {
       y: tube.position.y + 3 + tube.heightM / 2,
       z: tube.position.z,
     },
-    rotationRad: 0,
-    sizeM: { x: 0.45, y: tube.heightM, z: 0.45 },
+    rotationRad: tube.rotationRad,
+    sizeM: { x: TUBE_DEPTH_M, y: tube.heightM, z: TUBE_DEPTH_M },
     hue: tube.hue,
     saturation: 1,
     luminance: 1.4,

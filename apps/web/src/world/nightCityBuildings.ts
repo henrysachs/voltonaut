@@ -17,6 +17,10 @@ export const NEON_HUES: readonly number[] = Object.values(NEON);
 const BASE_DEPTH_M = 0.5;
 
 export const TOWER_DEPTH_M = 15;
+
+/** A neon tube's square cross-section; its back face rests on the facade. */
+export const TUBE_DEPTH_M = 0.45;
+
 export const TOWER_FRONTAGE_M = 15;
 
 /** Minimum distance from a building centre to any road leg. */
@@ -48,6 +52,8 @@ export interface BuildingItem extends ChunkItem {
 
 export interface NeonTubeItem extends ChunkItem {
   readonly position: WorldPos;
+  /** The tower's own yaw, so the tube lies flat against its facade. */
+  readonly rotationRad: number;
   readonly heightM: number;
   readonly hue: number;
 }
@@ -104,7 +110,8 @@ function placeBuilding(
     tube: hasTube
       ? {
           routeDistanceM: distanceM,
-          position: groundPosition(plan, distanceM, side * (facadeM - 0.4)),
+          position: groundPosition(plan, distanceM, side * (facadeM - TUBE_DEPTH_M / 2)),
+          rotationRad: -headingRad,
           heightM: 6 + tubeRoll * 30,
           hue: neonHueOf(shade),
         }
