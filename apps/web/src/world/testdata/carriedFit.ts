@@ -85,7 +85,8 @@ function touches(a: Box, b: Box): boolean {
 /**
  * A carried part rests on a support it touches without reaching below the support's own bottom,
  * so a crown cannot hang at its trunk's foot. It never rests on a carried part of its own geometry:
- * otherwise one trunk would carry a whole row of overlapping crowns.
+ * otherwise one trunk would carry a whole row of overlapping crowns. Crowns that alternate between
+ * two geometries, or separate meshes with their own geometry each, can still chain off one trunk.
  */
 function restsOn(support: Support, carried: Carried): boolean {
   return (

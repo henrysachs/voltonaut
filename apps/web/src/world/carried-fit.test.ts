@@ -61,6 +61,24 @@ describe("carried parts that rest on nothing (#197)", () => {
     ]);
   });
 
+  it("flags a crown reaching just past its trunk's bottom", () => {
+    const low = box([3, 2, 3], 0, 0.9, 0);
+
+    expect(report(block("tree", [STANDS, trunk()], [CARRIED, low])).unsupported).toEqual([
+      "tree/Mesh[1]",
+    ]);
+  });
+
+  it("finds a support across a grid cell edge within the touch tolerance", () => {
+    // The trunk ends at x 15.98 m and the crown starts at 16.02 m, in the next 16 m cell.
+    const edgeTrunk = box([0.4, 4, 0.4], 15.78, 2, 0);
+    const edgeCrown = box([3, 2, 3], 17.52, 5, 0);
+
+    expect(report(block("tree", [STANDS, edgeTrunk], [CARRIED, edgeCrown])).unsupported).toEqual(
+      [],
+    );
+  });
+
   it("does not let a row of crowns carry each other away from their one trunk", () => {
     const row = new THREE.InstancedMesh(new THREE.BoxGeometry(3, 2, 3), undefined, 4);
 

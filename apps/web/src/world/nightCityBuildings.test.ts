@@ -1,5 +1,5 @@
 /* oxlint-disable typescript/prefer-readonly-parameter-types -- Three's scene graph objects are mutable by contract; these helpers only traverse them. */
-import { COAST_LOOP, NIGHT_CITY, createRoute } from "@voltonaut/engine";
+import { COAST_LOOP, NIGHT_CITY, createRoute, type WorldPos } from "@voltonaut/engine";
 import * as THREE from "three";
 import { expect, it } from "vitest";
 
@@ -42,13 +42,21 @@ it("night city builds a deterministic canyon of buildings that keeps off every r
   expect(new Set(first.tubes.map((tube) => tube.hue))).toEqual(new Set(NEON_HUES));
 });
 
-/** A tube's centre distance from its tower's centre and its yaw against the tower's. */
+/**
+ * A tube's centre distance from its tower's centre, its yaw against the tower's, and how much
+ * nearer the road it sits than its tower's centre (positive on the road-side facade).
+ */
 interface TubeFit {
   readonly gapM: number;
   readonly yawRad: number;
+  readonly roadwardM: number;
 }
 
-function tubeFit(buildings: readonly BuildingItem[], tube: NeonTubeItem): TubeFit {
+function tubeFit(
+  buildings: readonly BuildingItem[],
+  tube: NeonTubeItem,
+  roadSamples: readonly WorldPos[],
+): TubeFit {
   const tower = buildings.find((building) => building.routeDistanceM === tube.routeDistanceM);
 
   if (tower === undefined) throw new Error(`no tower at ${tube.routeDistanceM} m`);
@@ -56,6 +64,8 @@ function tubeFit(buildings: readonly BuildingItem[], tube: NeonTubeItem): TubeFi
   return {
     gapM: Math.hypot(tower.position.x - tube.position.x, tower.position.z - tube.position.z),
     yawRad: tube.rotationRad - tower.rotationRad,
+    roadwardM:
+      routeClearanceM(tower.position, roadSamples) - routeClearanceM(tube.position, roadSamples),
   };
 }
 
@@ -63,7 +73,8 @@ it("lays every neon tube flat on its tower's road-side facade (#197)", () => {
   const route = createRoute(NIGHT_CITY);
   const plan = createLandscapePlan(route, [route], 42, false);
   const { buildings, tubes } = planBuildings(plan, seededRandom(151));
-  const placed = tubes.map((tube) => tubeFit(buildings, tube));
+  const roadSamples = routeCorridorSamples(route, 1);
+  const placed = tubes.map((tube) => tubeFit(buildings, tube, roadSamples));
 
   // Half the tower plus half the tube: the tube's back face is on the facade, and turned with the
   // tower, its faces stay parallel to the wall.
@@ -71,6 +82,7 @@ it("lays every neon tube flat on its tower's road-side facade (#197)", () => {
 
   expect(Math.max(...offM)).toBeLessThan(0.01);
   expect(new Set(placed.map(({ yawRad }) => yawRad))).toEqual(new Set([0]));
+  expect(Math.min(...placed.map(({ roadwardM }) => roadwardM))).toBeGreaterThan(0);
 });
 
 it("night city lights fade with daylight and every texture is disposed", () => {
