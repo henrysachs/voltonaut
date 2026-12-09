@@ -20,7 +20,8 @@
     "packages/ble/src/ftms/controlProcedure.ts",
     "packages/ble/src/ftms/controlSession.ts",
     "packages/ble/src/ftms/controlSim.ts",
-    "apps/server/src/strava/strava.rate-store.ts"
+    "apps/server/src/strava/strava.rate-store.ts",
+    "apps/server/src/strava/strava.delivery-step.ts"
   ],
   "reporters": ["clear-text", "progress", "html"],
   "thresholds": {

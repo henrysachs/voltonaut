@@ -9,6 +9,22 @@ import { stravaTables, ridesTables } from "../schema.js";
 import { authorizationFixture } from "./strava.authorization-fixture.spec.js";
 import type { Clock } from "../config.module.js";
 
+/** Strava's limits with room in both the overall and the read budget. */
+export const RATE_KNOWN: Readonly<Headers> = new Headers({
+  "X-RateLimit-Limit": "100,1000",
+  "X-RateLimit-Usage": "1,1",
+  "X-ReadRateLimit-Limit": "100,1000",
+  "X-ReadRateLimit-Usage": "1,1",
+});
+
+/** Read usage at Strava's read limit while the overall limit still has room. */
+export const READ_EXHAUSTED: Readonly<Headers> = new Headers({
+  "X-RateLimit-Limit": "100,1000",
+  "X-RateLimit-Usage": "1,1",
+  "X-ReadRateLimit-Limit": "100,1000",
+  "X-ReadRateLimit-Usage": "100,1000",
+});
+
 export type StepOwner = ReturnType<typeof fixture>["a"];
 
 /** Wires one SQLite owner like Nest does, so two owners can race real delivery steps. */
